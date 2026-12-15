@@ -3,14 +3,26 @@
 namespace Tests;
 
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
-use Laravel\Fortify\Features;
+use RuntimeException;
 
 abstract class TestCase extends BaseTestCase
 {
-    protected function skipUnlessFortifyHas(string $feature, ?string $message = null): void
+    public function createApplication()
     {
-        if (! Features::enabled($feature)) {
-            $this->markTestSkipped($message ?? "Fortify feature [{$feature}] is not enabled.");
+        $app = parent::createApplication();
+        $config = $app->make('config');
+
+        if (! $app->environment('testing')
+            || $config->get('database.default') !== 'mysql'
+            || $config->get('database.connections.mysql.database') !== 'kesya_test'
+            || $config->get('database.connections.mysql.host') !== '127.0.0.1'
+            || (string) $config->get('database.connections.mysql.port') !== '3309'
+            || $config->get('database.connections.mysql.username') !== 'kesya_test_user'
+            || $config->get('database.connections.mysql.url')
+            || $config->get('database.connections.mysql.unix_socket')) {
+            throw new RuntimeException('Tests must use the isolated kesya_test MySQL database on port 3309.');
         }
+
+        return $app;
     }
 }
