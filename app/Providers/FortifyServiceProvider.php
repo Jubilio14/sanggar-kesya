@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Actions\Auth\AttemptActiveUser;
+use App\Http\Responses\WorkspaceLoginResponse;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
@@ -12,10 +13,16 @@ use Inertia\Inertia;
 use Laravel\Fortify\Actions\CanonicalizeUsername;
 use Laravel\Fortify\Actions\EnsureLoginIsNotThrottled;
 use Laravel\Fortify\Actions\PrepareAuthenticatedSession;
+use Laravel\Fortify\Contracts\LoginResponse;
 use Laravel\Fortify\Fortify;
 
 class FortifyServiceProvider extends ServiceProvider
 {
+    public function register(): void
+    {
+        $this->app->singleton(LoginResponse::class, WorkspaceLoginResponse::class);
+    }
+
     public function boot(): void
     {
         Fortify::authenticateThrough(fn () => array_filter([

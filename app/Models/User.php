@@ -48,6 +48,11 @@ class User extends Authenticatable
         return 'ulid';
     }
 
+    public function defaultWorkspaceRoute(): string
+    {
+        return $this->is_superadmin ? 'admin.dashboard' : 'pos.dashboard';
+    }
+
     /** @return HasMany<UserHistory, $this> */
     public function histories(): HasMany
     {

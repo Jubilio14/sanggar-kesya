@@ -1,0 +1,33 @@
+<script setup lang="ts">
+import { Head, Link } from '@inertiajs/vue3';
+import { dashboard } from '@/routes/admin';
+import { dashboard as posDashboard } from '@/routes/pos';
+
+defineOptions({
+    layout: {
+        breadcrumbs: [{ title: 'Admin Panel', href: dashboard() }],
+    },
+});
+
+const modules = ['Barang & Stok', 'Customer', 'Transaksi', 'Laporan Pendapatan', 'Manajemen Pengguna', 'Pengaturan Sistem'];
+</script>
+
+<template>
+    <Head title="Admin Panel" />
+    <div class="space-y-5 p-4 sm:p-6">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+            <div>
+                <h1 class="text-xl font-semibold">Admin Panel</h1>
+                <p class="text-sm text-muted-foreground">Workspace pengelolaan usaha khusus Superadmin.</p>
+            </div>
+            <Link :href="posDashboard()" class="rounded border px-4 py-2 text-sm" data-test="open-pos">Buka Kasir</Link>
+        </div>
+        <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <section v-for="module in modules" :key="module" class="rounded border p-4">
+                <h2 class="font-medium">{{ module }}</h2>
+                <p class="mt-1 text-sm text-muted-foreground">Belum tersedia</p>
+            </section>
+        </div>
+        <p class="text-xs text-muted-foreground">Tampilan sementara untuk pengembangan. Data bisnis belum ditampilkan.</p>
+    </div>
+</template>

@@ -18,7 +18,7 @@ test('users can authenticate using the login screen', function () {
     ]);
 
     $this->assertAuthenticated();
-    $response->assertRedirect(route('dashboard', absolute: false));
+    $response->assertRedirect(route('pos.dashboard'));
 });
 
 test('users can not authenticate with invalid password', function () {
@@ -61,7 +61,7 @@ test('username login is case insensitive', function () {
     $this->post(route('login.store'), [
         'username' => 'KASIR01',
         'password' => 'password',
-    ])->assertRedirect(route('dashboard', absolute: false));
+    ])->assertRedirect(route('pos.dashboard'));
 
     $this->assertAuthenticatedAs($user);
 });
