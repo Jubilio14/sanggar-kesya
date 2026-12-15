@@ -6,12 +6,17 @@ use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Str;
 
 /**
  * @property int $id
+ * @property string $ulid
+ * @property bool $is_superadmin
+ * @property bool $is_active
  * @property string $name
  * @property string $username
  * @property string $password
@@ -26,9 +31,36 @@ class User extends Authenticatable
     /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable;
 
+    protected $attributes = [
+        'is_superadmin' => false,
+        'is_active' => true,
+    ];
+
+    protected static function booted(): void
+    {
+        static::creating(function (User $user): void {
+            $user->ulid = (string) Str::ulid();
+        });
+    }
+
+    public function getRouteKeyName(): string
+    {
+        return 'ulid';
+    }
+
+    /** @return HasMany<UserHistory, $this> */
+    public function histories(): HasMany
+    {
+        return $this->hasMany(UserHistory::class);
+    }
+
     /** @return array<string, string> */
     protected function casts(): array
     {
-        return ['password' => 'hashed'];
+        return [
+            'password' => 'hashed',
+            'is_superadmin' => 'boolean',
+            'is_active' => 'boolean',
+        ];
     }
 }

@@ -3,7 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Concerns\ProfileValidationRules;
-use App\Models\User;
+use App\Services\UserAccountService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
@@ -17,7 +17,7 @@ class CreateLocalUser extends Command
 
     protected $description = 'Create a temporary local development account';
 
-    public function handle(): int
+    public function handle(UserAccountService $accounts): int
     {
         if (! app()->isLocal()) {
             $this->error('This command is available only in the local environment.');
@@ -45,7 +45,7 @@ class CreateLocalUser extends Command
             return self::FAILURE;
         }
 
-        User::create($validator->validated());
+        $accounts->create($data['name'], $data['username'], $data['password']);
         $this->info('Local account created.');
 
         return self::SUCCESS;

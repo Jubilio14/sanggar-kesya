@@ -1,5 +1,8 @@
 export type User = {
     id: number;
+    ulid: string;
+    is_superadmin: boolean;
+    is_active: boolean;
     name: string;
     username: string;
     avatar?: string;
