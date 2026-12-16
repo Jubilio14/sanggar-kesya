@@ -2,6 +2,7 @@
 <html lang="id">
 <head>
     <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+    <script src="{{ asset('js/session-history-guard.js') }}?v=1"></script>
     <title>Pengaturan Printer</title>
     <style>
         * { box-sizing: border-box; } body { margin: 0; padding: 16px; font: 15px/1.5 system-ui,sans-serif; color: #171717; background: #fafafa; }

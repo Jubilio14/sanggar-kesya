@@ -68,9 +68,9 @@ Route::middleware('auth')->group(function () {
         Route::get('rentals', [RentalManagementController::class, 'index'])->name('rentals.index');
         Route::get('rentals/{rental}/receipt', [RentalReceiptController::class, 'show'])->name('rentals.receipt');
         Route::get('rentals/{rental}', [RentalManagementController::class, 'show'])->name('rentals.show');
-        Route::patch('rentals/{rental}', [RentalManagementController::class, 'update'])->name('rentals.update');
+        Route::patch('rentals/{rental}', [RentalManagementController::class, 'update'])->middleware('superadmin')->name('rentals.update');
         Route::post('rentals/{rental}/return', [RentalReturnController::class, 'store'])->name('rentals.return');
-        Route::post('rentals/{rental}/cancel', [RentalManagementController::class, 'cancel'])->name('rentals.cancel');
+        Route::post('rentals/{rental}/cancel', [RentalManagementController::class, 'cancel'])->middleware('superadmin')->name('rentals.cancel');
     });
 });
 

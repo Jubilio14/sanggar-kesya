@@ -4,6 +4,8 @@ namespace App\Providers;
 
 use App\Actions\Auth\AttemptActiveUser;
 use App\Http\Responses\WorkspaceLoginResponse;
+use App\Http\Responses\WorkspaceLogoutResponse;
+use Laravel\Fortify\Contracts\LogoutResponse;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
@@ -21,6 +23,7 @@ class FortifyServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->singleton(LoginResponse::class, WorkspaceLoginResponse::class);
+        $this->app->singleton(LogoutResponse::class, WorkspaceLogoutResponse::class);
     }
 
     public function boot(): void
@@ -32,9 +35,14 @@ class FortifyServiceProvider extends ServiceProvider
             PrepareAuthenticatedSession::class,
         ]));
 
-        Fortify::loginView(fn (Request $request) => Inertia::render('auth/Login', [
-            'status' => $request->session()->get('status'),
-        ]));
+        Fortify::loginView(function (Request $request) {
+            // Also rotate history after expiry or an invalidated session, not only explicit logout.
+            Inertia::clearHistory();
+
+            return Inertia::render('auth/Login', [
+                'status' => $request->session()->get('status'),
+            ]);
+        });
 
         Fortify::confirmPasswordView(fn () => Inertia::render('auth/ConfirmPassword'));
 

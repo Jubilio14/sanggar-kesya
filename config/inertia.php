@@ -2,6 +2,9 @@
 
 return [
 
+    // Prevent browser history from retaining readable authenticated page props.
+    'history' => ['encrypt' => true],
+
     /*
     |--------------------------------------------------------------------------
     | Server Side Rendering

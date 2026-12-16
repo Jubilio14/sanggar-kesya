@@ -4,6 +4,9 @@ use App\Http\Middleware\EnsureActiveUser;
 use App\Http\Middleware\EnsureSuperadmin;
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Http\Middleware\ProtectWebResponses;
+use Illuminate\Routing\Middleware\SubstituteBindings;
+use Symfony\Component\HttpFoundation\Response;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -18,6 +21,9 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->alias(['superadmin' => EnsureSuperadmin::class]);
+        $middleware->append(ProtectWebResponses::class);
+        $middleware->prependToPriorityList(SubstituteBindings::class, EnsureActiveUser::class);
+        $middleware->prependToPriorityList(SubstituteBindings::class, EnsureSuperadmin::class);
 
         $middleware->encryptCookies(except: ['appearance', 'sidebar_state']);
 
@@ -29,6 +35,8 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        // Also protect errors rendered outside the route middleware pipeline.
+        $exceptions->respond(fn (Response $response) => ProtectWebResponses::protect($response));
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );
