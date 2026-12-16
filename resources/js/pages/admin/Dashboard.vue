@@ -3,6 +3,7 @@ import { Head, Link } from "@inertiajs/vue3";
 import { dashboard } from "@/routes/admin";
 import { index as catalogIndex } from "@/routes/admin/catalog";
 import { index as customersIndex } from "@/routes/admin/customers";
+import { index as revenueReport } from "@/routes/admin/revenue-report";
 import { index as paymentMethods } from "@/routes/admin/payment-methods";
 import { index as usersIndex } from "@/routes/admin/users";
 import { show as receiptTemplate } from "@/routes/admin/receipt-template";
@@ -77,6 +78,7 @@ const modules = [
                 >
                 <Link v-else-if="module === 'Template Nota'" :href="receiptTemplate()" class="mt-1 inline-block text-sm underline">Kelola template nota</Link>
                 <Link v-else-if="module === 'Metode Pembayaran'" :href="paymentMethods()" class="mt-1 inline-block text-sm underline">Kelola metode pembayaran</Link>
+                <Link v-else-if="module === 'Laporan Pendapatan'" :href="revenueReport()" class="mt-1 inline-block text-sm underline">Lihat laporan</Link>
                 <p v-else class="mt-1 text-sm text-muted-foreground">
                     Belum tersedia
                 </p>

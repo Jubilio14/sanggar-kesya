@@ -9,6 +9,7 @@ import {
     Settings,
     Receipt,
     Wallet,
+    ChartColumn,
 } from "@lucide/vue";
 import AppLogo from "@/components/AppLogo.vue";
 import NavMain from "@/components/NavMain.vue";
@@ -25,6 +26,7 @@ import {
 import { dashboard } from "@/routes/admin";
 import { index as catalogIndex } from "@/routes/admin/catalog";
 import { index as customersIndex } from "@/routes/admin/customers";
+import { index as revenueReport } from "@/routes/admin/revenue-report";
 import { index as paymentMethods } from "@/routes/admin/payment-methods";
 import { index as usersIndex } from "@/routes/admin/users";
 import { show as receiptTemplate } from "@/routes/admin/receipt-template";
@@ -62,6 +64,11 @@ const mainNavItems: NavItem[] = [
         title: "Metode Pembayaran",
         href: paymentMethods(),
         icon: Wallet,
+    },
+    {
+        title: "Laporan Pendapatan",
+        href: revenueReport(),
+        icon: ChartColumn,
     },
     {
         title: "Template Nota",

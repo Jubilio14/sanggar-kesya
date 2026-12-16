@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Admin\PaymentMethodController;
+use App\Http\Controllers\Admin\RevenueReportController;
 use App\Http\Controllers\Admin\ReceiptTemplateController;
 use App\Http\Controllers\Pos\RentalReceiptController;
 use App\Http\Controllers\Pos\PrinterController;
@@ -43,6 +44,8 @@ Route::middleware('auth')->group(function () {
         Route::get('payment-methods/{paymentMethod}', [PaymentMethodController::class, 'show'])->name('payment-methods.show');
         Route::patch('payment-methods/{paymentMethod}', [PaymentMethodController::class, 'update'])->name('payment-methods.update');
         Route::patch('payment-methods/{paymentMethod}/status', [PaymentMethodController::class, 'status'])->name('payment-methods.status');
+        Route::get('revenue-report', [RevenueReportController::class, 'index'])->name('revenue-report.index');
+        Route::get('revenue-report/export', [RevenueReportController::class, 'export'])->middleware('throttle:10,1')->name('revenue-report.export');
         Route::get('users', [UserController::class, 'index'])->name('users.index');
         Route::post('users', [UserController::class, 'store'])->name('users.store');
         Route::get('users/{user}', [UserController::class, 'show'])->name('users.show');
