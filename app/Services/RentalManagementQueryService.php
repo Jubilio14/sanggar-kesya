@@ -8,6 +8,8 @@ use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 
 class RentalManagementQueryService
 {
+    public function __construct(private RentalPaymentQueryService $payments) {}
+
     public function listing(string $search, string $status): LengthAwarePaginator
     {
         $query = Rental::query();
@@ -27,8 +29,8 @@ class RentalManagementQueryService
         return \Illuminate\Support\Facades\DB::transaction(function () use ($rental) {
             $rental = Rental::query()->sharedLock()->findOrFail($rental->id);
             $rental->load('items');
-            return ['rental' => [...RentalQueryService::present($rental), ...$this->summary($rental), 'revision' => (int) $rental->histories()->max('id')],
-                'histories' => $rental->histories()->latest('id')->paginate(20)->through(fn (RentalHistory $h) => [
+            return [...$this->payments->detail($rental), 'rental' => [...RentalQueryService::present($rental), ...$this->summary($rental), 'revision' => (int) $rental->histories()->max('id')],
+                'histories' => $rental->histories()->latest('id')->paginate(20)->withQueryString()->through(fn (RentalHistory $h) => [
                     'id' => $h->id, 'action' => $h->action, 'actor' => $h->actor_snapshot, 'before' => $h->before, 'after' => $h->after,
                     'reason' => $h->reason, 'created_at' => $h->created_at?->toIso8601String(),
                 ])];

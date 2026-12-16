@@ -6,6 +6,8 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import InputError from '@/components/InputError.vue';
+import CustomerRentalList from '@/components/customers/CustomerRentalList.vue';
+import type { Pagination, RentalSummary } from '@/lib/rentalManagement';
 import CustomerFormDialog from '@/components/customers/CustomerFormDialog.vue';
 import { dashboard } from '@/routes/admin';
 import { index, status } from '@/routes/admin/customers';
@@ -13,7 +15,7 @@ import { index, status } from '@/routes/admin/customers';
 defineOptions({ layout: { breadcrumbs: [{ title: 'Admin Panel', href: dashboard() }, { title: 'Customer', href: index() }] } });
 type Customer = { ulid: string; name: string; phone: string; address: string | null; notes: string | null; is_active: boolean };
 type Entry = { id: number; action: string; before: Record<string, unknown> | null; after: Record<string, unknown> | null; reason: string | null; actor: { name: string; username: string }; created_at: string };
-const props = defineProps<{ customer: Customer; histories: { data: Entry[]; total: number; prev_page_url: string | null; next_page_url: string | null } }>();
+const props = defineProps<{ customer: Customer; rentals: Pagination<RentalSummary>; histories: { data: Entry[]; total: number; prev_page_url: string | null; next_page_url: string | null } }>();
 const editOpen = ref(false);
 const statusOpen = ref(false);
 const form = useForm({ is_active: true, reason: '' });
@@ -64,10 +66,7 @@ function display(key: string, value: unknown): string {
             <div><p class="text-sm text-muted-foreground">Alamat</p><p class="whitespace-pre-wrap break-words">{{ customer.address || '—' }}</p></div>
             <div class="sm:col-span-2"><p class="text-sm text-muted-foreground">Catatan</p><p class="whitespace-pre-wrap break-words">{{ customer.notes || '—' }}</p></div>
         </section>
-        <section class="rounded-lg border p-4">
-            <h2 class="font-medium">Riwayat penyewaan</h2>
-            <p class="mt-1 text-sm text-muted-foreground">Akan tersedia setelah modul penyewaan diimplementasikan.</p>
-        </section>
+        <CustomerRentalList :rentals="rentals" />
         <section class="space-y-3">
             <h2 class="font-semibold">Riwayat perubahan ({{ histories.total }})</h2>
             <article v-for="entry in histories.data" :key="entry.id" class="space-y-3 rounded-lg border p-4">

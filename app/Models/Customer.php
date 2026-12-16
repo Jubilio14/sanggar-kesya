@@ -29,6 +29,11 @@ class Customer extends Model
         return 'ulid';
     }
 
+    public function rentals(): HasMany
+    {
+        return $this->hasMany(Rental::class);
+    }
+
     public function histories(): HasMany
     {
         return $this->hasMany(CustomerHistory::class);

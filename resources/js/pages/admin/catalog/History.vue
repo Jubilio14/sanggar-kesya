@@ -3,6 +3,7 @@ import { Head, Link } from "@inertiajs/vue3";
 import { Button } from "@/components/ui/button";
 import { dashboard } from "@/routes/admin";
 import { index } from "@/routes/admin/catalog";
+import { show as rentalShow } from "@/routes/pos/rentals";
 defineOptions({
     layout: {
         breadcrumbs: [
@@ -20,6 +21,7 @@ type Entry = {
     reason: string | null;
     actor: { name: string; username: string } | null;
     actor_is_historical: boolean;
+    rental_ulid: string | null;
     created_at: string;
 };
 defineProps<{
@@ -34,7 +36,7 @@ defineProps<{
 const labels: Record<string, string> = {
     name: "Nama",
     is_active: "Status",
-    rental_price: "Harga sewa",
+    rental_price: "Harga sewa per hari",
     total_quantity: "Total stok",
     rented_quantity: "Disewa",
 };
@@ -99,6 +101,10 @@ function changed(entry: Entry) {
                     }}
                 </p>
             </div>
+            <p v-if="entry.rental_ulid" class="text-sm">
+                Transaksi terkait:
+                <Link :href="rentalShow({ rental: entry.rental_ulid })" class="break-all font-medium underline underline-offset-4">#{{ entry.rental_ulid }}</Link>
+            </p>
             <p v-if="entry.reason" class="break-words text-sm">
                 Alasan: {{ entry.reason }}
             </p>

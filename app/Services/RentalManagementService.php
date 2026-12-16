@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Rental;
+use App\Models\PaymentMethod;
 use App\Models\User;
 use App\Support\RentalAuditSnapshot;
 use App\Support\RentalManagementData;
@@ -13,7 +14,7 @@ use Illuminate\Validation\ValidationException;
 
 class RentalManagementService
 {
-    public function __construct(private RentalStockService $stock, private RentalPricingService $pricing) {}
+    public function __construct(private RentalStockService $stock, private RentalPricingService $pricing, private RentalPaymentService $payments) {}
 
     public function update(User $actor, Rental $rental, array $input): Rental
     {
@@ -38,16 +39,20 @@ class RentalManagementService
             if ($rental->status !== 'active' || (int) $rental->histories()->max('id') !== (int) $data['revision']) {
                 throw ValidationException::withMessages(['revision' => 'Transaksi telah berubah atau tidak aktif. Muat ulang detail.']);
             }
+            $this->payments->assertSettled($rental);
             $rental->load('items');
             $before = RentalAuditSnapshot::capture($rental);
+            $oldTotal = $rental->total_amount;
+            $method = null;
             if ($cancel) {
                 if ($rental->total_amount > 0 && ! $data['refund_confirmed']) {
                     throw ValidationException::withMessages(['refund_confirmed' => 'Konfirmasi bahwa pengembalian dana telah dilakukan secara manual.']);
                 }
+                if ($oldTotal > 0) $method = $this->payments->requiredMethod($data['payment_method'] ?? null);
                 $this->stock->reconcile($rental, $actor, [], $data['reason']);
                 $rental->forceFill(['status' => 'cancelled'])->save();
             } else {
-                $this->edit($rental, $actor, $data);
+                $method = $this->edit($rental, $actor, $data);
             }
             $after = RentalAuditSnapshot::capture($rental->load('items'));
             if ($cancel) {
@@ -55,18 +60,24 @@ class RentalManagementService
                 $after['refund_confirmed'] = $rental->total_amount > 0;
                 $after['refund_amount'] = $rental->total_amount;
             }
+            $delta = $cancel ? -$oldTotal : $rental->total_amount - $oldTotal;
+            if ($delta !== 0) {
+                $after['payment_delta'] = $delta;
+                $after['payment_adjustment_method'] = $method?->only(['ulid', 'code', 'name']);
+            }
             if ($before !== $after) {
                 $after['stock_confirmed'] = true;
-                $rental->histories()->create([
+                $history = $rental->histories()->create([
                     'actor_id' => $actor->id, 'actor_snapshot' => $actor->only(['ulid', 'name', 'username']),
                     'action' => $cancel ? 'cancelled' : 'updated', 'before' => $before, 'after' => $after, 'reason' => $data['reason'],
                 ]);
+                $this->payments->record($rental, $history, $cancel ? 'cancellation_refund' : ($delta > 0 ? 'additional' : 'refund'), $delta, $method, $data['reason']);
             }
             return $rental;
         }, 3);
     }
 
-    private function edit(Rental $rental, User $actor, array $data): void
+    private function edit(Rental $rental, User $actor, array $data): ?PaymentMethod
     {
         if ($rental->pricing_mode !== 'daily') {
             throw ValidationException::withMessages(['revision' => 'Transaksi tarif tetap lama tidak dapat dikoreksi melalui tarif harian.']);
@@ -83,16 +94,19 @@ class RentalManagementService
             }
         }
         $price = $this->pricing->calculate($data, $products);
-        if ($price['total_amount'] !== $rental->total_amount) {
-            throw ValidationException::withMessages(['discount' => 'Total pembayaran harus tetap sama. Koreksi yang memerlukan tambahan pembayaran atau refund belum tersedia.']);
+        $method = $this->payments->correction($rental, $price['total_amount'], $data);
+        // Preserve initial payment metadata; the ledger records every subsequent method.
+        if ($price['total_amount'] > 0 && $rental->paid_at === null) {
+            $rental->fill(['paid_at' => now(), 'payment_method_id' => $method?->id, 'payment_method_snapshot' => $method?->only(['ulid', 'code', 'name'])]);
         }
         $rental->fill([
             'pickup_date' => $data['pickup_date'], 'due_date' => $data['due_date'], 'billable_days' => $price['billable_days'],
-            'subtotal' => $price['subtotal'], 'discount' => $data['discount'], 'discount_reason' => $data['discount_reason'], 'notes' => $data['notes'],
+            'total_amount' => $price['total_amount'], 'subtotal' => $price['subtotal'], 'discount' => $data['discount'], 'discount_reason' => $data['discount_reason'], 'notes' => $data['notes'],
         ])->save();
         $rental->items()->whereNotIn('product_id', array_column($price['lines'], 'product_id'))->delete();
         foreach ($price['lines'] as $line) {
             $rental->items()->updateOrCreate(['product_id' => $line['product_id']], $line);
         }
+        return $method;
     }
 }

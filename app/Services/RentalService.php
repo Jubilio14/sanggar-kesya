@@ -3,7 +3,6 @@
 namespace App\Services;
 
 use App\Models\Customer;
-use App\Models\PaymentMethod;
 use App\Models\Rental;
 use App\Models\User;
 use App\Support\RentalData;
@@ -15,7 +14,7 @@ use Illuminate\Validation\ValidationException;
 
 class RentalService
 {
-    public function __construct(private RentalPricingService $pricing, private RentalStockService $stock, private RentalSettingService $settings) {}
+    public function __construct(private RentalPricingService $pricing, private RentalStockService $stock, private RentalSettingService $settings, private RentalPaymentService $payments) {}
 
     public function create(User $actor, array $input): Rental
     {
@@ -47,7 +46,7 @@ class RentalService
             if (! $customer || ! $customer->is_active) {
                 throw ValidationException::withMessages(['customer_ulid' => 'Pelanggan tidak ditemukan atau nonaktif.']);
             }
-            $payment = $this->paymentMethod($data['payment_method']);
+            $payment = $this->payments->method($data['payment_method']);
             $products = $this->stock->lockAvailable($data['items']);
             $price = $this->pricing->calculate($data, $products);
             if (isset($validated['expected_subtotal']) && (int) $validated['expected_subtotal'] !== $price['subtotal']) {
@@ -70,24 +69,14 @@ class RentalService
             $rental->items()->createMany($price['lines']);
             $this->stock->allocate($rental, $actor, $price['lines'], $products);
             $rental->load('items');
-            $rental->histories()->create([
+            $history = $rental->histories()->create([
                 'actor_id' => $actor->id, 'actor_snapshot' => $actor->only(['ulid', 'name', 'username']),
                 'action' => 'created', 'before' => null, 'after' => RentalAuditSnapshot::capture($rental),
                 'reason' => $data['discount_reason'],
             ]);
+            $this->payments->record($rental, $history, 'initial', $rental->total_amount, $payment, 'Pelunasan awal.');
             return $rental;
         }, 3);
     }
 
-    private function paymentMethod(?string $code): ?PaymentMethod
-    {
-        if ($code === null) {
-            return null;
-        }
-        $method = PaymentMethod::query()->where('code', $code)->sharedLock()->first();
-        if (! $method || ! $method->is_active) {
-            throw ValidationException::withMessages(['payment_method' => 'Metode pembayaran tidak tersedia.']);
-        }
-        return $method;
-    }
 }

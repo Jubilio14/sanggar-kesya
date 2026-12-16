@@ -45,6 +45,11 @@ class Rental extends Model
         return $this->hasMany(RentalItem::class);
     }
 
+    public function payments(): HasMany
+    {
+        return $this->hasMany(RentalPayment::class);
+    }
+
     public function histories(): HasMany
     {
         return $this->hasMany(RentalHistory::class);

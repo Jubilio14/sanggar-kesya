@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Customer;
 use App\Models\CustomerHistory;
+use App\Models\Rental;
 use App\Support\CustomerData;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 
@@ -54,7 +55,7 @@ class CustomerQueryService
 
     public function history(Customer $customer): LengthAwarePaginator
     {
-        return $customer->histories()->latest('id')->paginate(20)->through(fn (CustomerHistory $entry) => [
+        return $customer->histories()->latest('id')->paginate(20, ['*'], 'history_page')->withQueryString()->through(fn (CustomerHistory $entry) => [
             'id' => $entry->id,
             'action' => $entry->action,
             'before' => $entry->before,
@@ -63,6 +64,17 @@ class CustomerQueryService
             'actor' => array_intersect_key($entry->actor_snapshot, array_flip(['name', 'username'])),
             'created_at' => $entry->created_at?->toIso8601String(),
         ]);
+    }
+
+    public function rentals(Customer $customer): LengthAwarePaginator
+    {
+        return $customer->rentals()->latest('id')->paginate(20, ['*'], 'rental_page')
+            ->withQueryString()->through(fn (Rental $rental) => [
+                ...$rental->only(['ulid', 'customer_snapshot', 'status', 'total_amount']),
+                'pickup_date' => $rental->pickup_date->toDateString(),
+                'due_date' => $rental->due_date->toDateString(),
+                'created_at' => $rental->created_at?->toIso8601String(),
+            ]);
     }
 
     private function escapeLike(string $value): string

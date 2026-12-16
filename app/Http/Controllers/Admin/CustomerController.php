@@ -35,6 +35,7 @@ class CustomerController extends Controller
         return Inertia::render('admin/customers/Show', [
             'customer' => $queries->present($customer),
             'histories' => $queries->history($customer),
+            'rentals' => $queries->rentals($customer),
         ]);
     }
 
