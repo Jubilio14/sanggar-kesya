@@ -4,6 +4,8 @@ use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Admin\CustomerController;
 use App\Http\Controllers\Admin\CatalogController;
 use App\Http\Controllers\WorkspaceController;
+use App\Http\Controllers\Pos\PosCustomerController;
+use App\Http\Controllers\Pos\RentalController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', [WorkspaceController::class, 'entry'])->name('home');
@@ -34,6 +36,11 @@ Route::middleware('auth')->group(function () {
 
     Route::prefix('pos')->name('pos.')->group(function () {
         Route::get('/', [WorkspaceController::class, 'pos'])->name('dashboard');
+        Route::get('customers', [PosCustomerController::class, 'index'])->name('customers.index');
+        Route::post('customers', [PosCustomerController::class, 'store'])->middleware('throttle:30,1')->name('customers.store');
+        Route::get('products', [RentalController::class, 'products'])->name('products.index');
+        Route::get('payment-methods', [RentalController::class, 'paymentMethods'])->name('payment-methods.index');
+        Route::post('rentals', [RentalController::class, 'store'])->middleware('throttle:30,1')->name('rentals.store');
     });
 });
 

@@ -81,7 +81,9 @@ function changed(entry: Entry) {
                             ? "Dibuat"
                             : entry.action === "stock_adjusted"
                               ? "Stok disesuaikan"
-                              : "Diperbarui"
+                              : entry.action === "rental_allocated"
+                                ? "Stok dialokasikan untuk sewa"
+                                : "Diperbarui"
                     }}
                 </h2>
                 <p class="text-sm text-muted-foreground">

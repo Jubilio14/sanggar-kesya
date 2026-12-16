@@ -11,6 +11,28 @@ class CustomerQueryService
 {
     public function listing(string $search, string $status): LengthAwarePaginator
     {
+        $query = $this->search($search);
+        if ($status !== '') {
+            $query->where('is_active', $status === 'active');
+        }
+        return $query->orderBy('name')->orderBy('id')->paginate(20)->withQueryString()
+            ->through(fn (Customer $customer) => $this->present($customer));
+    }
+
+    public function posListing(string $search): array
+    {
+        return $this->search($search)->where('is_active', true)
+            ->orderBy('name')->orderBy('id')->limit(25)->get()
+            ->map(fn (Customer $customer) => $this->posPresent($customer))->all();
+    }
+
+    public function posPresent(Customer $customer): array
+    {
+        return $customer->only(['ulid', 'name', 'phone']);
+    }
+
+    private function search(string $search): \Illuminate\Database\Eloquent\Builder
+    {
         $query = Customer::query();
         if ($search !== '') {
             $pattern = '%'.$this->escapeLike($search).'%';
@@ -22,11 +44,7 @@ class CustomerQueryService
                 }
             });
         }
-        if ($status !== '') {
-            $query->where('is_active', $status === 'active');
-        }
-        return $query->orderBy('name')->orderBy('id')->paginate(20)->withQueryString()
-            ->through(fn (Customer $customer) => $this->present($customer));
+        return $query;
     }
 
     public function present(Customer $customer): array

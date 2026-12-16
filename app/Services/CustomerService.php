@@ -13,8 +13,18 @@ class CustomerService
 {
     public function save(User $actor, array $data, ?Customer $target = null): Customer
     {
-        return DB::transaction(function () use ($actor, $data, $target) {
-            $actor = $this->authorize($actor);
+        return $this->persist($actor, $data, $target, true);
+    }
+
+    public function createFromPos(User $actor, array $data): Customer
+    {
+        return $this->persist($actor, $data, null, false);
+    }
+
+    private function persist(User $actor, array $data, ?Customer $target, bool $requireSuperadmin): Customer
+    {
+        return DB::transaction(function () use ($actor, $data, $target, $requireSuperadmin) {
+            $actor = $this->authorize($actor, $requireSuperadmin);
             $data = Validator::make(CustomerData::normalize($data), CustomerData::identityRules(), CustomerData::messages())->validate();
             $customer = $target ? Customer::query()->lockForUpdate()->findOrFail($target->id) : new Customer;
             $before = $customer->exists ? $this->snapshot($customer) : null;
@@ -49,10 +59,10 @@ class CustomerService
         }, 3);
     }
 
-    private function authorize(User $actor): User
+    private function authorize(User $actor, bool $requireSuperadmin = true): User
     {
         $current = User::query()->lockForUpdate()->findOrFail($actor->id);
-        if (! $current->is_active || ! $current->is_superadmin) {
+        if (! $current->is_active || ($requireSuperadmin && ! $current->is_superadmin)) {
             throw new AuthorizationException;
         }
         return $current;

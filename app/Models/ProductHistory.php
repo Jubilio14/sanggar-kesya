@@ -10,7 +10,7 @@ class ProductHistory extends Model
 {
     public const UPDATED_AT = null;
 
-    protected $fillable = ['actor_id', 'actor_snapshot', 'action', 'before', 'after', 'reason'];
+    protected $fillable = ['rental_id', 'actor_id', 'actor_snapshot', 'action', 'before', 'after', 'reason'];
 
     protected function casts(): array
     {
@@ -26,6 +26,11 @@ class ProductHistory extends Model
     public function actor(): BelongsTo
     {
         return $this->belongsTo(User::class, 'actor_id');
+    }
+
+    public function rental(): BelongsTo
+    {
+        return $this->belongsTo(Rental::class);
     }
 
     public function product(): BelongsTo
