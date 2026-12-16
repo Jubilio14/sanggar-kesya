@@ -52,6 +52,16 @@ class RentalStockService
     /** Adjust only the net allocation; removed items remain in the rental audit snapshot. */
     public function reconcile(Rental $rental, User $actor, array $items, string $reason): Collection
     {
+        return $this->reconcileAllocation($rental, $actor, $items, $reason, $items === [] ? 'rental_cancelled' : 'rental_adjusted');
+    }
+
+    public function releaseForReturn(Rental $rental, User $actor, string $reason): void
+    {
+        $this->reconcileAllocation($rental, $actor, [], $reason, 'rental_returned');
+    }
+
+    private function reconcileAllocation(Rental $rental, User $actor, array $items, string $reason, string $action): Collection
+    {
         $this->requireTransaction();
         $old = $rental->items->mapWithKeys(fn ($line) => [$line->product_snapshot['ulid'] => $line->quantity])->all();
         $new = array_column($items, 'quantity', 'product_ulid');
@@ -68,7 +78,7 @@ class RentalStockService
             $product->forceFill(['rented_quantity' => $product->rented_quantity + $delta])->save();
             $product->histories()->create([
                 'rental_id' => $rental->id, 'actor_id' => $actor->id, 'actor_snapshot' => $actor->only(['ulid', 'name', 'username']),
-                'action' => $items === [] ? 'rental_cancelled' : 'rental_adjusted', 'before' => $before, 'after' => $this->snapshot($product), 'reason' => $reason,
+                'action' => $action, 'before' => $before, 'after' => $this->snapshot($product), 'reason' => $reason,
             ]);
         }
         return $products;

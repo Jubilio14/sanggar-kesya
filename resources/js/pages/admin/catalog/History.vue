@@ -85,7 +85,7 @@ function changed(entry: Entry) {
                               ? "Stok disesuaikan"
                               : entry.action === "rental_allocated"
                                 ? "Stok dialokasikan untuk sewa"
-                                : entry.action === "rental_adjusted" ? "Alokasi stok dikoreksi" : entry.action === "rental_cancelled" ? "Alokasi stok dilepas (pembatalan)" : "Diperbarui"
+                                : entry.action === "rental_adjusted" ? "Alokasi stok dikoreksi" : entry.action === "rental_returned" ? "Stok dikembalikan dari sewa" : entry.action === "rental_cancelled" ? "Alokasi stok dilepas (pembatalan)" : "Diperbarui"
                     }}
                 </h2>
                 <p class="text-sm text-muted-foreground">

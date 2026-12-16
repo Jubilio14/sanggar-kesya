@@ -1,14 +1,153 @@
 <script setup lang="ts">
-import { Link } from '@inertiajs/vue3';
-import { Button } from '@/components/ui/button';
-import { rupiah } from '@/lib/rentalPos';
-import { statusLabel, type HistoryEntry, type Pagination } from '@/lib/rentalManagement';
+import { Link } from "@inertiajs/vue3";
+import { Button } from "@/components/ui/button";
+import { rupiah } from "@/lib/rentalPos";
+import {
+    statusLabel,
+    type HistoryEntry,
+    type Pagination,
+} from "@/lib/rentalManagement";
 defineProps<{ histories: Pagination<HistoryEntry> }>();
-const labels: Record<string,string> = { pickup_date:'Tanggal ambil', due_date:'Tanggal kembali', billable_days:'Durasi', items:'Barang', subtotal:'Subtotal', discount:'Diskon', discount_reason:'Alasan diskon', total_amount:'Total', status:'Status', notes:'Catatan', customer_snapshot:'Pelanggan', payment_method_snapshot:'Metode pembayaran', late_fee_snapshot:'Kebijakan denda', pricing_mode:'Tarif', stock_confirmed:'Ketersediaan fisik dikonfirmasi', refund_confirmed:'Refund dikonfirmasi', refund_amount:'Dana dikembalikan', paid_at:'Waktu pembayaran pertama', payment_delta:'Selisih pembayaran (+ masuk / − keluar)', payment_adjustment_method:'Metode koreksi / refund' };
-const actions: Record<string,string> = { created:'Transaksi dibuat', updated:'Transaksi diperbarui', cancelled:'Transaksi dibatalkan' };
-function changes(h: HistoryEntry) { return Object.keys(labels).filter(k => JSON.stringify(h.before?.[k] ?? null) !== JSON.stringify(h.after?.[k] ?? null)); }
-function display(k: string, v: unknown): string { if (v===null || v===undefined || v==='') return '—'; if (['subtotal','discount','total_amount','refund_amount','payment_delta'].includes(k)) return rupiah(Number(v)); if (k==='status') return statusLabel(String(v)); if (typeof v==='boolean') return v?'Ya':'Tidak'; if (k==='items' && Array.isArray(v)) return v.map(i=>`${i.product_snapshot.name} × ${i.quantity} · ${rupiah(i.unit_price)} · total ${rupiah(i.line_total)}`).join('\n'); if (typeof v==='object') return Object.entries(v).map(([key,value])=>`${key}: ${String(value)}`).join('\n'); return String(v); }
+const labels: Record<string, string> = {
+    pickup_date: "Tanggal ambil",
+    due_date: "Tanggal kembali",
+    billable_days: "Durasi",
+    items: "Barang",
+    subtotal: "Subtotal",
+    discount: "Diskon",
+    discount_reason: "Alasan diskon",
+    total_amount: "Total",
+    status: "Status",
+    notes: "Catatan",
+    customer_snapshot: "Pelanggan",
+    payment_method_snapshot: "Metode pembayaran",
+    late_fee_snapshot: "Kebijakan denda",
+    late_fee_settlement: "Penyelesaian denda",
+    pricing_mode: "Tarif",
+    stock_confirmed: "Ketersediaan fisik dikonfirmasi",
+    refund_confirmed: "Refund dikonfirmasi",
+    refund_amount: "Dana dikembalikan",
+    returned_at: "Waktu pengembalian aktual",
+    paid_at: "Waktu pembayaran pertama",
+    payment_delta: "Selisih pembayaran (+ masuk / − keluar)",
+    payment_adjustment_method: "Metode koreksi / refund",
+};
+const actions: Record<string, string> = {
+    created: "Transaksi dibuat",
+    updated: "Transaksi diperbarui",
+    cancelled: "Transaksi dibatalkan",
+    returned: "Barang dikembalikan",
+};
+function changes(h: HistoryEntry) {
+    return Object.keys(labels).filter(
+        (k) =>
+            JSON.stringify(h.before?.[k] ?? null) !==
+            JSON.stringify(h.after?.[k] ?? null),
+    );
+}
+function display(k: string, v: unknown): string {
+    if (v === null || v === undefined || v === "") return "—";
+    if (
+        [
+            "subtotal",
+            "discount",
+            "total_amount",
+            "refund_amount",
+            "payment_delta",
+        ].includes(k)
+    )
+        return rupiah(Number(v));
+    if (k === "status") return statusLabel(String(v));
+    if (typeof v === "boolean") return v ? "Ya" : "Tidak";
+    if (k === "items" && Array.isArray(v))
+        return v
+            .map(
+                (i) =>
+                    `${i.product_snapshot.name} × ${i.quantity} · ${rupiah(i.unit_price)} · total ${rupiah(i.line_total)}`,
+            )
+            .join("\n");
+    if (k === "late_fee_settlement" && typeof v === "object") {
+        const fee = v as {
+            days: number;
+            assessed: number;
+            paid: number;
+            waived: number;
+            waiver_reason: string | null;
+            payment_method_snapshot: { name: string } | null;
+        };
+        return `Terlambat: ${fee.days} hari\nDenda: ${rupiah(fee.assessed)}\nDibayar: ${rupiah(fee.paid)}\nDibebaskan: ${rupiah(fee.waived)}${fee.waiver_reason ? `\nAlasan: ${fee.waiver_reason}` : ""}${fee.payment_method_snapshot ? `\nMetode: ${fee.payment_method_snapshot.name}` : ""}`;
+    }
+    if (typeof v === "object")
+        return Object.entries(v)
+            .map(([key, value]) => `${key}: ${String(value)}`)
+            .join("\n");
+    return String(v);
+}
 </script>
 <template>
-    <section class="space-y-3"><h2 class="font-semibold">Riwayat perubahan ({{ histories.total }})</h2><article v-for="h in histories.data" :key="h.id" class="space-y-3 rounded-lg border p-4"><div><h3 class="font-medium">{{ actions[h.action] ?? h.action }}</h3><p class="text-sm text-muted-foreground">{{ h.actor.name }} ({{ h.actor.username }}) · {{ new Date(h.created_at).toLocaleString('id-ID', {timeZone:'Asia/Jakarta'}) }} WIB</p><p v-if="h.reason" class="mt-1 break-words text-sm">Alasan: {{ h.reason }}</p></div><details class="text-sm"><summary class="cursor-pointer">Lihat perubahan ({{ changes(h).length }})</summary><div v-for="k in changes(h)" :key="k" class="mt-2 space-y-1 border-t pt-2"><p class="font-medium">{{ labels[k] }}</p><div class="grid gap-2 sm:grid-cols-2"><div><p class="text-xs text-muted-foreground">Sebelum</p><p class="whitespace-pre-wrap break-words">{{ display(k,h.before?.[k]) }}</p></div><div><p class="text-xs text-muted-foreground">Sesudah</p><p class="whitespace-pre-wrap break-words">{{ display(k,h.after?.[k]) }}</p></div></div></div></details></article><div class="flex gap-2"><Button v-if="histories.prev_page_url" as-child variant="outline" size="sm"><Link :href="histories.prev_page_url">Sebelumnya</Link></Button><Button v-if="histories.next_page_url" as-child variant="outline" size="sm"><Link :href="histories.next_page_url">Berikutnya</Link></Button></div></section>
+    <section class="space-y-3">
+        <h2 class="font-semibold">Riwayat perubahan ({{ histories.total }})</h2>
+        <article
+            v-for="h in histories.data"
+            :key="h.id"
+            class="space-y-3 rounded-lg border p-4"
+        >
+            <div>
+                <h3 class="font-medium">{{ actions[h.action] ?? h.action }}</h3>
+                <p class="text-sm text-muted-foreground">
+                    {{ h.actor.name }} ({{ h.actor.username }}) ·
+                    {{
+                        new Date(h.created_at).toLocaleString("id-ID", {
+                            timeZone: "Asia/Jakarta",
+                        })
+                    }}
+                    WIB
+                </p>
+                <p v-if="h.reason" class="mt-1 break-words text-sm">
+                    Alasan: {{ h.reason }}
+                </p>
+            </div>
+            <details class="text-sm">
+                <summary class="cursor-pointer">
+                    Lihat perubahan ({{ changes(h).length }})
+                </summary>
+                <div
+                    v-for="k in changes(h)"
+                    :key="k"
+                    class="mt-2 space-y-1 border-t pt-2"
+                >
+                    <p class="font-medium">{{ labels[k] }}</p>
+                    <div class="grid gap-2 sm:grid-cols-2">
+                        <div>
+                            <p class="text-xs text-muted-foreground">Sebelum</p>
+                            <p class="whitespace-pre-wrap break-words">
+                                {{ display(k, h.before?.[k]) }}
+                            </p>
+                        </div>
+                        <div>
+                            <p class="text-xs text-muted-foreground">Sesudah</p>
+                            <p class="whitespace-pre-wrap break-words">
+                                {{ display(k, h.after?.[k]) }}
+                            </p>
+                        </div>
+                    </div>
+                </div>
+            </details>
+        </article>
+        <div class="flex gap-2">
+            <Button
+                v-if="histories.prev_page_url"
+                as-child
+                variant="outline"
+                size="sm"
+                ><Link :href="histories.prev_page_url">Sebelumnya</Link></Button
+            ><Button
+                v-if="histories.next_page_url"
+                as-child
+                variant="outline"
+                size="sm"
+                ><Link :href="histories.next_page_url">Berikutnya</Link></Button
+            >
+        </div>
+    </section>
 </template>

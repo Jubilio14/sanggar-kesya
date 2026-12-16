@@ -24,7 +24,7 @@ class RentalPaymentService
 
     public function assertSettled(Rental $rental): void
     {
-        if ((int) $rental->payments()->sum('amount') !== $rental->total_amount) {
+        if ((int) $rental->payments()->sum('amount') !== $rental->total_amount + (int) ($rental->late_fee_settlement['paid'] ?? 0)) {
             throw ValidationException::withMessages(['revision' => 'Ledger pembayaran tidak sesuai dengan total transaksi. Hubungi Superadmin.']);
         }
     }

@@ -15,7 +15,7 @@ class Rental extends Model
 
     protected function casts(): array
     {
-        return ['late_fee_snapshot' => 'array', 'customer_snapshot' => 'array', 'payment_method_snapshot' => 'array', 'pickup_date' => 'date:Y-m-d', 'due_date' => 'date:Y-m-d', 'billable_days' => 'integer', 'subtotal' => 'integer', 'discount' => 'integer', 'total_amount' => 'integer', 'paid_at' => 'datetime'];
+        return ['late_fee_snapshot' => 'array', 'customer_snapshot' => 'array', 'payment_method_snapshot' => 'array', 'pickup_date' => 'date:Y-m-d', 'due_date' => 'date:Y-m-d', 'billable_days' => 'integer', 'subtotal' => 'integer', 'discount' => 'integer', 'total_amount' => 'integer', 'paid_at' => 'datetime', 'returned_at' => 'datetime', 'late_fee_settlement' => 'array'];
     }
 
     protected static function booted(): void

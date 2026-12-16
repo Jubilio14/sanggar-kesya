@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Head, Link } from '@inertiajs/vue3';
+import { index as monitoringIndex } from '@/routes/pos/monitoring';
 import { create as createRental, index as rentalIndex } from '@/routes/pos/rentals';
 
 const modules = [
@@ -22,10 +23,12 @@ const modules = [
                 <h2 class="font-medium">{{ module.title }}</h2>
                 <p class="mt-1 text-sm text-muted-foreground">{{ module.description }}</p>
                 <Link v-if="module.title === 'Sewa Baru'" :href="createRental()" class="mt-3 inline-block rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground" data-test="open-rental-create">Sewa Baru</Link>
+                <Link v-else-if="module.title === 'Pengembalian'" :href="rentalIndex({ query: { status: 'active' } })" class="mt-3 inline-block rounded-md border px-4 py-2 text-sm">Pengembalian barang</Link>
+                <Link v-else-if="module.title === 'Monitoring'" :href="monitoringIndex()" class="mt-3 inline-block rounded-md border px-4 py-2 text-sm">Buka monitoring</Link>
                 <Link v-else-if="module.title === 'Riwayat Transaksi'" :href="rentalIndex()" class="mt-3 inline-block rounded-md border px-4 py-2 text-sm">Lihat transaksi</Link>
                 <p v-else class="mt-3 text-xs text-muted-foreground">Belum tersedia</p>
             </section>
         </div>
-        <p class="text-xs text-muted-foreground">Tampilan operasional sementara. Modul pengembalian dan monitoring menyusul.</p>
+        <p class="text-xs text-muted-foreground">Tampilan operasional sementara.</p>
     </div>
 </template>

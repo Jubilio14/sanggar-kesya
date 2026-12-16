@@ -8,6 +8,8 @@ use App\Http\Controllers\WorkspaceController;
 use App\Http\Controllers\Pos\PosCustomerController;
 use App\Http\Controllers\Pos\RentalController;
 use App\Http\Controllers\Pos\RentalManagementController;
+use App\Http\Controllers\Pos\RentalReturnController;
+use App\Http\Controllers\Pos\RentalMonitoringController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', [WorkspaceController::class, 'entry'])->name('home');
@@ -45,11 +47,13 @@ Route::middleware('auth')->group(function () {
         Route::get('products', [RentalController::class, 'products'])->name('products.index');
         Route::get('payment-methods', [RentalController::class, 'paymentMethods'])->name('payment-methods.index');
         Route::get('late-fee-policy', [RentalController::class, 'lateFeePolicy'])->name('late-fee-policy.show');
+        Route::get('monitoring', [RentalMonitoringController::class, 'index'])->name('monitoring.index');
         Route::get('rentals/create', [RentalController::class, 'create'])->name('rentals.create');
         Route::post('rentals', [RentalController::class, 'store'])->middleware('throttle:30,1')->name('rentals.store');
         Route::get('rentals', [RentalManagementController::class, 'index'])->name('rentals.index');
         Route::get('rentals/{rental}', [RentalManagementController::class, 'show'])->name('rentals.show');
         Route::patch('rentals/{rental}', [RentalManagementController::class, 'update'])->name('rentals.update');
+        Route::post('rentals/{rental}/return', [RentalReturnController::class, 'store'])->name('rentals.return');
         Route::post('rentals/{rental}/cancel', [RentalManagementController::class, 'cancel'])->name('rentals.cancel');
     });
 });
