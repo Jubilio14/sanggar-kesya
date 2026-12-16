@@ -23,7 +23,7 @@ class RentalQueryService
 
     public function paymentMethods(): array
     {
-        return PaymentMethod::query()->where('is_active', true)->orderBy('name')->get(['code', 'name'])->toArray();
+        return PaymentMethod::query()->where('is_active', true)->orderBy('sort_order')->orderBy('name')->orderBy('id')->get(['code', 'name'])->toArray();
     }
 
     public static function present(Rental $rental): array

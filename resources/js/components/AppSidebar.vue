@@ -8,6 +8,7 @@ import {
     Contact,
     Settings,
     Receipt,
+    Wallet,
 } from "@lucide/vue";
 import AppLogo from "@/components/AppLogo.vue";
 import NavMain from "@/components/NavMain.vue";
@@ -24,6 +25,7 @@ import {
 import { dashboard } from "@/routes/admin";
 import { index as catalogIndex } from "@/routes/admin/catalog";
 import { index as customersIndex } from "@/routes/admin/customers";
+import { index as paymentMethods } from "@/routes/admin/payment-methods";
 import { index as usersIndex } from "@/routes/admin/users";
 import { show as receiptTemplate } from "@/routes/admin/receipt-template";
 import { show as rentalSettings } from "@/routes/admin/rental-settings";
@@ -55,6 +57,11 @@ const mainNavItems: NavItem[] = [
         title: "Pengaturan Penyewaan",
         href: rentalSettings(),
         icon: Settings,
+    },
+    {
+        title: "Metode Pembayaran",
+        href: paymentMethods(),
+        icon: Wallet,
     },
     {
         title: "Template Nota",

@@ -1,8 +1,10 @@
 <?php
 
 use App\Http\Controllers\Admin\UserController;
+use App\Http\Controllers\Admin\PaymentMethodController;
 use App\Http\Controllers\Admin\ReceiptTemplateController;
 use App\Http\Controllers\Pos\RentalReceiptController;
+use App\Http\Controllers\Pos\PrinterController;
 use App\Http\Controllers\Admin\RentalSettingController;
 use App\Http\Controllers\Admin\CustomerController;
 use App\Http\Controllers\Admin\CatalogController;
@@ -36,6 +38,11 @@ Route::middleware('auth')->group(function () {
         Route::patch('rental-settings', [RentalSettingController::class, 'update'])->name('rental-settings.update');
         Route::get('receipt-template', [ReceiptTemplateController::class, 'show'])->name('receipt-template.show');
         Route::patch('receipt-template', [ReceiptTemplateController::class, 'update'])->name('receipt-template.update');
+        Route::get('payment-methods', [PaymentMethodController::class, 'index'])->name('payment-methods.index');
+        Route::post('payment-methods', [PaymentMethodController::class, 'store'])->name('payment-methods.store');
+        Route::get('payment-methods/{paymentMethod}', [PaymentMethodController::class, 'show'])->name('payment-methods.show');
+        Route::patch('payment-methods/{paymentMethod}', [PaymentMethodController::class, 'update'])->name('payment-methods.update');
+        Route::patch('payment-methods/{paymentMethod}/status', [PaymentMethodController::class, 'status'])->name('payment-methods.status');
         Route::get('users', [UserController::class, 'index'])->name('users.index');
         Route::post('users', [UserController::class, 'store'])->name('users.store');
         Route::get('users/{user}', [UserController::class, 'show'])->name('users.show');
@@ -51,6 +58,7 @@ Route::middleware('auth')->group(function () {
         Route::get('products', [RentalController::class, 'products'])->name('products.index');
         Route::get('payment-methods', [RentalController::class, 'paymentMethods'])->name('payment-methods.index');
         Route::get('late-fee-policy', [RentalController::class, 'lateFeePolicy'])->name('late-fee-policy.show');
+        Route::get('printer', [PrinterController::class, 'show'])->name('printer.show');
         Route::get('monitoring', [RentalMonitoringController::class, 'index'])->name('monitoring.index');
         Route::get('rentals/create', [RentalController::class, 'create'])->name('rentals.create');
         Route::post('rentals', [RentalController::class, 'store'])->middleware('throttle:30,1')->name('rentals.store');

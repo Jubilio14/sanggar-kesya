@@ -1,9 +1,18 @@
 <script setup lang="ts">
+import { onMounted } from 'vue';
 import { Link } from '@inertiajs/vue3';
 import { receipt, show } from '@/routes/pos/rentals';
 import { Button } from '@/components/ui/button';
 import { rupiah, type RentalResult } from '@/lib/rentalPos';
-defineProps<{ result: RentalResult }>();
+const props = defineProps<{ result: RentalResult }>();
+onMounted(() => {
+    try {
+        const preferences = JSON.parse(localStorage.getItem('kesya.printer.v1') || '{}');
+        if (preferences?.autoOpen === true && props.result.status === 'active') {
+            window.location.assign(receipt({ rental: props.result.ulid }).url);
+        }
+    } catch { /* Storage unavailable: retain manual print button. */ }
+});
 const emit = defineEmits<{ next: [] }>();
 </script>
 <template>
