@@ -1,0 +1,85 @@
+<script setup lang="ts">
+import { reactive, ref, watch } from 'vue';
+import { toast } from 'vue-sonner';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import InputError from '@/components/InputError.vue';
+import { errorText, posApi, PosApiError } from '@/lib/posApi';
+import type { Customer } from '@/lib/rentalPos';
+import { store } from '@/routes/pos/customers';
+const props = defineProps<{ open: boolean; seed: string }>();
+const emit = defineEmits<{ 'update:open': [value: boolean]; created: [customer: Customer]; uncertain: [phone: string] }>();
+const form = reactive({ name: '', phone: '', address: '', notes: '' });
+const errors = ref<Record<string, string[]>>({});
+const message = ref('');
+const processing = ref(false);
+const uncertain = ref(false);
+watch(() => props.open, (open) => {
+    if (!open) return;
+    Object.assign(form, { name: '', phone: '', address: '', notes: '' });
+    if (/^[+\d\s().-]+$/.test(props.seed)) form.phone = props.seed;
+    else form.name = props.seed;
+    errors.value = {}; message.value = ''; uncertain.value = false;
+});
+function close(open: boolean) {
+    if (!open && !processing.value) {
+        if (uncertain.value) emit('uncertain', form.phone);
+        emit('update:open', false);
+    }
+}
+async function submit() {
+    if (processing.value || uncertain.value) return;
+    processing.value = true; errors.value = {}; message.value = '';
+    try {
+        const customer = await posApi<Customer>(store().url, { ...form });
+        emit('created', customer); emit('update:open', false);
+        toast.success('Pelanggan ditambahkan dan dipilih.');
+    } catch (err) {
+        if (err instanceof PosApiError) errors.value = err.errors;
+        uncertain.value = !(err instanceof PosApiError && [401, 403, 419, 422, 429].includes(err.status));
+        message.value = uncertain.value ? 'Penyimpanan belum dapat dipastikan. Tutup modal dan cari nomor HP terlebih dahulu agar tidak membuat customer ganda.' : errorText(err);
+        toast.error(message.value);
+    } finally { processing.value = false; }
+}
+</script>
+<template>
+    <Dialog :open="open" @update:open="close">
+        <DialogContent class="max-h-[85dvh] overflow-y-auto" :show-close-button="!processing">
+            <DialogHeader>
+            <DialogTitle>Tambah pelanggan</DialogTitle>
+            <DialogDescription>Pelanggan baru langsung dipilih tanpa menghapus keranjang.</DialogDescription>
+            </DialogHeader>
+            <form class="space-y-3" @submit.prevent="submit">
+                <fieldset :disabled="processing || uncertain" class="space-y-3">
+                    <div class="grid gap-2">
+                    <Label for="pos-customer-name" required>Nama pelanggan</Label>
+                    <Input id="pos-customer-name" v-model="form.name" required maxlength="160" />
+                    <InputError :message="errors.name?.[0]" />
+                    </div>
+                    <div class="grid gap-2">
+                    <Label for="pos-customer-phone" required>Nomor HP</Label>
+                    <Input id="pos-customer-phone" v-model="form.phone" required type="tel" maxlength="32" />
+                    <InputError :message="errors.phone?.[0]" />
+                    </div>
+                    <div class="grid gap-2">
+                    <Label for="pos-customer-address">Alamat</Label>
+                    <textarea id="pos-customer-address" v-model="form.address" maxlength="500" rows="2" class="rounded-md border bg-background p-2 text-sm" />
+                    <InputError :message="errors.address?.[0]" />
+                    </div>
+                    <div class="grid gap-2">
+                    <Label for="pos-customer-notes">Catatan</Label>
+                    <textarea id="pos-customer-notes" v-model="form.notes" maxlength="1000" rows="2" class="rounded-md border bg-background p-2 text-sm" />
+                    <InputError :message="errors.notes?.[0]" />
+                    </div>
+                </fieldset>
+                <p v-if="message" role="alert" class="text-sm text-destructive">{{ message }}</p>
+                <DialogFooter>
+                <Button type="button" variant="outline" :disabled="processing" @click="close(false)">Batal</Button>
+                <Button type="submit" :disabled="processing || uncertain">{{ processing ? 'Menyimpan…' : 'Simpan & pilih' }}</Button>
+                </DialogFooter>
+            </form>
+        </DialogContent>
+    </Dialog>
+</template>

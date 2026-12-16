@@ -4,6 +4,7 @@ import { dashboard } from "@/routes/admin";
 import { index as catalogIndex } from "@/routes/admin/catalog";
 import { index as customersIndex } from "@/routes/admin/customers";
 import { index as usersIndex } from "@/routes/admin/users";
+import { show as rentalSettings } from "@/routes/admin/rental-settings";
 import { dashboard as posDashboard } from "@/routes/pos";
 
 defineOptions({
@@ -18,7 +19,7 @@ const modules = [
     "Transaksi",
     "Laporan Pendapatan",
     "Manajemen Pengguna",
-    "Pengaturan Sistem",
+    "Pengaturan Penyewaan",
 ];
 </script>
 
@@ -63,6 +64,12 @@ const modules = [
                     :href="usersIndex()"
                     class="mt-1 inline-block text-sm underline"
                     >Kelola pengguna</Link
+                >
+                <Link
+                    v-else-if="module === 'Pengaturan Penyewaan'"
+                    :href="rentalSettings()"
+                    class="mt-1 inline-block text-sm underline"
+                    >Kelola kebijakan penyewaan</Link
                 >
                 <p v-else class="mt-1 text-sm text-muted-foreground">
                     Belum tersedia

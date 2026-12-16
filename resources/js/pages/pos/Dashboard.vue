@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { Head } from '@inertiajs/vue3';
+import { Head, Link } from '@inertiajs/vue3';
+import { create as createRental, index as rentalIndex } from '@/routes/pos/rentals';
 
 const modules = [
     { title: 'Sewa Baru', description: 'Buat transaksi penyewaan barang.' },
@@ -20,9 +21,11 @@ const modules = [
             <section v-for="module in modules" :key="module.title" class="rounded border p-4">
                 <h2 class="font-medium">{{ module.title }}</h2>
                 <p class="mt-1 text-sm text-muted-foreground">{{ module.description }}</p>
-                <p class="mt-3 text-xs text-muted-foreground">Belum tersedia</p>
+                <Link v-if="module.title === 'Sewa Baru'" :href="createRental()" class="mt-3 inline-block rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground" data-test="open-rental-create">Sewa Baru</Link>
+                <Link v-else-if="module.title === 'Riwayat Transaksi'" :href="rentalIndex()" class="mt-3 inline-block rounded-md border px-4 py-2 text-sm">Lihat transaksi</Link>
+                <p v-else class="mt-3 text-xs text-muted-foreground">Belum tersedia</p>
             </section>
         </div>
-        <p class="text-xs text-muted-foreground">Tampilan sementara untuk pengembangan. Belum ada transaksi atau data stok.</p>
+        <p class="text-xs text-muted-foreground">Tampilan operasional sementara. Modul pengembalian dan monitoring menyusul.</p>
     </div>
 </template>

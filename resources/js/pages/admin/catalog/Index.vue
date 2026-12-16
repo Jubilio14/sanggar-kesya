@@ -174,7 +174,7 @@ function historyUrl(item: Product) {
                     <div class="min-w-0">
                         <h2 class="break-words font-medium">{{ item.name }}</h2>
                         <p class="break-words text-sm text-muted-foreground">
-                            {{ rupiah(item.rental_price) }}
+                            {{ rupiah(item.rental_price) }} / hari
                         </p>
                     </div>
                     <span class="text-sm">{{
@@ -216,7 +216,7 @@ function historyUrl(item: Product) {
                 <thead class="bg-muted">
                     <tr>
                         <th class="p-3">Nama</th>
-                        <th class="p-3">Harga sewa</th>
+                        <th class="p-3">Harga sewa / hari</th>
                         <th class="p-3">Total</th>
                         <th class="p-3">Disewa</th>
                         <th class="p-3">Tersedia</th>
@@ -233,7 +233,7 @@ function historyUrl(item: Product) {
                         <td class="max-w-48 break-words p-3 font-medium">
                             {{ item.name }}
                         </td>
-                        <td class="p-3">{{ rupiah(item.rental_price) }}</td>
+                        <td class="p-3">{{ rupiah(item.rental_price) }} / hari</td>
                         <td class="p-3">{{ item.total_quantity }}</td>
                         <td class="p-3">{{ item.rented_quantity }}</td>
                         <td class="p-3 font-semibold">
@@ -329,7 +329,7 @@ function historyUrl(item: Product) {
                     /><InputError :message="productForm.errors.name" />
                 </div>
                 <div class="grid gap-1">
-                    <Label for="product-price" required>Harga sewa (Rp)</Label
+                    <Label for="product-price" required>Harga sewa per hari (Rp)</Label
                     ><Input
                         id="product-price"
                         required

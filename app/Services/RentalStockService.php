@@ -49,6 +49,31 @@ class RentalStockService
         }
     }
 
+    /** Adjust only the net allocation; removed items remain in the rental audit snapshot. */
+    public function reconcile(Rental $rental, User $actor, array $items, string $reason): Collection
+    {
+        $this->requireTransaction();
+        $old = $rental->items->mapWithKeys(fn ($line) => [$line->product_snapshot['ulid'] => $line->quantity])->all();
+        $new = array_column($items, 'quantity', 'product_ulid');
+        $keys = array_unique([...array_keys($old), ...array_keys($new)]);
+        $products = Product::query()->whereIn('ulid', $keys)->orderBy('id')->lockForUpdate()->get()->keyBy('ulid');
+        foreach ($keys as $key) {
+            $product = $products->get($key);
+            $delta = (int) ($new[$key] ?? 0) - (int) ($old[$key] ?? 0);
+            if (! $product || ($delta > 0 && (! $product->is_active || $product->available_quantity < $delta)) || ($product->rented_quantity < ($old[$key] ?? 0))) {
+                throw ValidationException::withMessages(['items' => 'Stok barang tidak mencukupi atau alokasi tidak konsisten.']);
+            }
+            if ($delta === 0) continue;
+            $before = $this->snapshot($product);
+            $product->forceFill(['rented_quantity' => $product->rented_quantity + $delta])->save();
+            $product->histories()->create([
+                'rental_id' => $rental->id, 'actor_id' => $actor->id, 'actor_snapshot' => $actor->only(['ulid', 'name', 'username']),
+                'action' => $items === [] ? 'rental_cancelled' : 'rental_adjusted', 'before' => $before, 'after' => $this->snapshot($product), 'reason' => $reason,
+            ]);
+        }
+        return $products;
+    }
+
     private function snapshot(Product $product): array
     {
         return $product->only(['ulid', 'name', 'rental_price', 'total_quantity', 'rented_quantity', 'is_active']);

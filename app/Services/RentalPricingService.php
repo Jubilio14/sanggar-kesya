@@ -16,7 +16,7 @@ class RentalPricingService
         if ($duration > 366) {
             throw ValidationException::withMessages(['due_date' => 'Durasi sewa maksimal 366 hari.']);
         }
-        $days = $data['pricing_mode'] === 'daily' ? max(1, $duration) : 1;
+        $days = max(1, $duration);
         $subtotal = 0;
         $lines = [];
         foreach ($data['items'] as $item) {

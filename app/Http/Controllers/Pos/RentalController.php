@@ -7,11 +7,19 @@ use App\Http\Requests\Pos\PosSearchRequest;
 use App\Http\Requests\Pos\StoreRentalRequest;
 use App\Services\RentalQueryService;
 use App\Services\RentalService;
+use App\Services\RentalSettingQueryService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Inertia\Inertia;
+use Inertia\Response;
 
 class RentalController extends Controller
 {
+    public function create(): Response
+    {
+        return Inertia::render('pos/rentals/Create', ['today' => now('Asia/Jakarta')->toDateString()]);
+    }
+
     public function products(PosSearchRequest $request, RentalQueryService $queries): JsonResponse
     {
         return response()->json(['data' => $queries->products(trim($request->validated('search') ?? ''))])->header('Cache-Control', 'no-store');
@@ -21,6 +29,12 @@ class RentalController extends Controller
     {
         abort_unless($request->user()?->is_active, 403);
         return response()->json(['data' => $queries->paymentMethods()])->header('Cache-Control', 'no-store');
+    }
+
+    public function lateFeePolicy(Request $request, RentalSettingQueryService $queries): JsonResponse
+    {
+        abort_unless($request->user()?->is_active, 403);
+        return response()->json(['data' => $queries->current()])->header('Cache-Control', 'no-store');
     }
 
     public function store(StoreRentalRequest $request, RentalService $service): JsonResponse

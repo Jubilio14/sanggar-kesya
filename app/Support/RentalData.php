@@ -11,7 +11,8 @@ class RentalData
             'customer_ulid' => ['required', 'ulid'],
             'pickup_date' => ['required', 'date_format:Y-m-d', 'after_or_equal:1000-01-01', 'before_or_equal:9999-12-31'],
             'due_date' => ['required', 'date_format:Y-m-d', 'after_or_equal:pickup_date', 'before_or_equal:9999-12-31'],
-            'pricing_mode' => ['required', 'in:fixed,daily'],
+            // Accept the legacy mode only so previously committed requests can be replayed.
+            'pricing_mode' => ['sometimes', 'required', 'in:fixed,daily'],
             'items' => ['required', 'array', 'min:1', 'max:100'],
             'items.*' => ['required', 'array:product_ulid,quantity'],
             'items.*.product_ulid' => ['required', 'ulid', 'distinct:ignore_case'],
@@ -20,7 +21,11 @@ class RentalData
             'discount_reason' => ['nullable', 'string', 'max:500'],
             'payment_method' => ['nullable', 'string', 'max:40'],
             'notes' => ['nullable', 'string', 'max:1000'],
+            'expected_subtotal' => ['sometimes', 'required', 'integer', 'between:0,1000000000000'],
+            'expected_policy_revision' => ['sometimes', 'required', 'integer', 'min:1'],
             'subtotal' => ['prohibited'], 'total_amount' => ['prohibited'],
+            'late_fee_snapshot' => ['prohibited'], 'late_fee_rate' => ['prohibited'],
+            'late_fee_enabled' => ['prohibited'], 'late_fee_mode' => ['prohibited'],
             'paid_at' => ['prohibited'], 'status' => ['prohibited'], 'created_by' => ['prohibited'],
         ];
     }
@@ -57,7 +62,7 @@ class RentalData
         return [
             'customer_ulid' => $validated['customer_ulid'],
             'pickup_date' => $validated['pickup_date'], 'due_date' => $validated['due_date'],
-            'pricing_mode' => $validated['pricing_mode'], 'items' => $items,
+            'pricing_mode' => $validated['pricing_mode'] ?? 'daily', 'items' => $items,
             'discount' => (int) ($validated['discount'] ?? 0),
             'discount_reason' => $validated['discount_reason'] ?? null,
             'payment_method' => $validated['payment_method'] ?? null,

@@ -7,6 +7,7 @@ use App\Models\PaymentMethod;
 use App\Models\Rental;
 use App\Models\User;
 use App\Support\RentalData;
+use App\Support\RentalAuditSnapshot;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
@@ -14,7 +15,7 @@ use Illuminate\Validation\ValidationException;
 
 class RentalService
 {
-    public function __construct(private RentalPricingService $pricing, private RentalStockService $stock) {}
+    public function __construct(private RentalPricingService $pricing, private RentalStockService $stock, private RentalSettingService $settings) {}
 
     public function create(User $actor, array $input): Rental
     {
@@ -34,6 +35,14 @@ class RentalService
                 }
                 return $existing->load('items');
             }
+            // Only exact retries of existing legacy rentals may use fixed pricing.
+            if ($data['pricing_mode'] !== 'daily') {
+                throw ValidationException::withMessages(['pricing_mode' => 'Transaksi baru hanya menggunakan tarif harian.']);
+            }
+            $lateFee = $this->settings->snapshotForRental();
+            if (isset($validated['expected_policy_revision']) && (int) $validated['expected_policy_revision'] !== $lateFee['revision']) {
+                throw ValidationException::withMessages(['expected_policy_revision' => 'Kebijakan denda berubah. Muat ulang dan periksa sebelum menyimpan.']);
+            }
             $customer = Customer::query()->where('ulid', $data['customer_ulid'])->sharedLock()->first();
             if (! $customer || ! $customer->is_active) {
                 throw ValidationException::withMessages(['customer_ulid' => 'Pelanggan tidak ditemukan atau nonaktif.']);
@@ -41,10 +50,14 @@ class RentalService
             $payment = $this->paymentMethod($data['payment_method']);
             $products = $this->stock->lockAvailable($data['items']);
             $price = $this->pricing->calculate($data, $products);
+            if (isset($validated['expected_subtotal']) && (int) $validated['expected_subtotal'] !== $price['subtotal']) {
+                throw ValidationException::withMessages(['expected_subtotal' => 'Harga barang berubah. Perbarui keranjang dan periksa total sebelum menyimpan.']);
+            }
             if ($price['total_amount'] > 0 && ! $payment) {
                 throw ValidationException::withMessages(['payment_method' => 'Metode pembayaran wajib dipilih.']);
             }
             $rental = Rental::create([
+                'late_fee_snapshot' => $lateFee,
                 'customer_id' => $customer->id, 'customer_snapshot' => $customer->only(['ulid', 'name', 'phone']),
                 'created_by' => $actor->id, 'request_id' => $validated['request_id'], 'request_hash' => $hash,
                 'pickup_date' => $data['pickup_date'], 'due_date' => $data['due_date'],
@@ -59,7 +72,7 @@ class RentalService
             $rental->load('items');
             $rental->histories()->create([
                 'actor_id' => $actor->id, 'actor_snapshot' => $actor->only(['ulid', 'name', 'username']),
-                'action' => 'created', 'before' => null, 'after' => RentalQueryService::present($rental),
+                'action' => 'created', 'before' => null, 'after' => RentalAuditSnapshot::capture($rental),
                 'reason' => $data['discount_reason'],
             ]);
             return $rental;

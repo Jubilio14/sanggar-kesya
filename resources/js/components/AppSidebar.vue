@@ -1,6 +1,13 @@
 <script setup lang="ts">
 import { Link } from "@inertiajs/vue3";
-import { ArrowRightLeft, LayoutGrid, Users, Shirt, Contact } from "@lucide/vue";
+import {
+    ArrowRightLeft,
+    LayoutGrid,
+    Users,
+    Shirt,
+    Contact,
+    Settings,
+} from "@lucide/vue";
 import AppLogo from "@/components/AppLogo.vue";
 import NavMain from "@/components/NavMain.vue";
 import NavUser from "@/components/NavUser.vue";
@@ -17,6 +24,7 @@ import { dashboard } from "@/routes/admin";
 import { index as catalogIndex } from "@/routes/admin/catalog";
 import { index as customersIndex } from "@/routes/admin/customers";
 import { index as usersIndex } from "@/routes/admin/users";
+import { show as rentalSettings } from "@/routes/admin/rental-settings";
 import { dashboard as posDashboard } from "@/routes/pos";
 import type { NavItem } from "@/types";
 
@@ -40,6 +48,11 @@ const mainNavItems: NavItem[] = [
         title: "Manajemen Pengguna",
         href: usersIndex(),
         icon: Users,
+    },
+    {
+        title: "Pengaturan Penyewaan",
+        href: rentalSettings(),
+        icon: Settings,
     },
     {
         title: "Buka Kasir",

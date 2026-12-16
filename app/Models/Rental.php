@@ -9,13 +9,13 @@ use Illuminate\Support\Str;
 
 class Rental extends Model
 {
-    protected $fillable = ['customer_id', 'customer_snapshot', 'created_by', 'request_id', 'request_hash', 'pickup_date', 'due_date', 'pricing_mode', 'billable_days', 'status', 'subtotal', 'discount', 'discount_reason', 'total_amount', 'payment_method_id', 'payment_method_snapshot', 'paid_at', 'notes'];
+    protected $fillable = ['customer_id', 'customer_snapshot', 'created_by', 'request_id', 'request_hash', 'pickup_date', 'due_date', 'pricing_mode', 'billable_days', 'status', 'subtotal', 'discount', 'discount_reason', 'total_amount', 'payment_method_id', 'payment_method_snapshot', 'paid_at', 'notes', 'late_fee_snapshot'];
 
     protected $hidden = ['request_id', 'request_hash'];
 
     protected function casts(): array
     {
-        return ['customer_snapshot' => 'array', 'payment_method_snapshot' => 'array', 'pickup_date' => 'date:Y-m-d', 'due_date' => 'date:Y-m-d', 'billable_days' => 'integer', 'subtotal' => 'integer', 'discount' => 'integer', 'total_amount' => 'integer', 'paid_at' => 'datetime'];
+        return ['late_fee_snapshot' => 'array', 'customer_snapshot' => 'array', 'payment_method_snapshot' => 'array', 'pickup_date' => 'date:Y-m-d', 'due_date' => 'date:Y-m-d', 'billable_days' => 'integer', 'subtotal' => 'integer', 'discount' => 'integer', 'total_amount' => 'integer', 'paid_at' => 'datetime'];
     }
 
     protected static function booted(): void

@@ -1,11 +1,13 @@
 <?php
 
 use App\Http\Controllers\Admin\UserController;
+use App\Http\Controllers\Admin\RentalSettingController;
 use App\Http\Controllers\Admin\CustomerController;
 use App\Http\Controllers\Admin\CatalogController;
 use App\Http\Controllers\WorkspaceController;
 use App\Http\Controllers\Pos\PosCustomerController;
 use App\Http\Controllers\Pos\RentalController;
+use App\Http\Controllers\Pos\RentalManagementController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', [WorkspaceController::class, 'entry'])->name('home');
@@ -26,6 +28,8 @@ Route::middleware('auth')->group(function () {
         Route::get('customers/{customer}', [CustomerController::class, 'show'])->name('customers.show');
         Route::patch('customers/{customer}', [CustomerController::class, 'update'])->name('customers.update');
         Route::patch('customers/{customer}/status', [CustomerController::class, 'status'])->name('customers.status');
+        Route::get('rental-settings', [RentalSettingController::class, 'show'])->name('rental-settings.show');
+        Route::patch('rental-settings', [RentalSettingController::class, 'update'])->name('rental-settings.update');
         Route::get('users', [UserController::class, 'index'])->name('users.index');
         Route::post('users', [UserController::class, 'store'])->name('users.store');
         Route::get('users/{user}', [UserController::class, 'show'])->name('users.show');
@@ -40,7 +44,13 @@ Route::middleware('auth')->group(function () {
         Route::post('customers', [PosCustomerController::class, 'store'])->middleware('throttle:30,1')->name('customers.store');
         Route::get('products', [RentalController::class, 'products'])->name('products.index');
         Route::get('payment-methods', [RentalController::class, 'paymentMethods'])->name('payment-methods.index');
+        Route::get('late-fee-policy', [RentalController::class, 'lateFeePolicy'])->name('late-fee-policy.show');
+        Route::get('rentals/create', [RentalController::class, 'create'])->name('rentals.create');
         Route::post('rentals', [RentalController::class, 'store'])->middleware('throttle:30,1')->name('rentals.store');
+        Route::get('rentals', [RentalManagementController::class, 'index'])->name('rentals.index');
+        Route::get('rentals/{rental}', [RentalManagementController::class, 'show'])->name('rentals.show');
+        Route::patch('rentals/{rental}', [RentalManagementController::class, 'update'])->name('rentals.update');
+        Route::post('rentals/{rental}/cancel', [RentalManagementController::class, 'cancel'])->name('rentals.cancel');
     });
 });
 
