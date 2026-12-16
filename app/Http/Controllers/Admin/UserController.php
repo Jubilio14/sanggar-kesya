@@ -66,7 +66,10 @@ class UserController extends Controller
             ->through(fn (UserHistory $history) => [
                 'id' => $history->id,
                 'action' => $history->action,
-                'actor' => $history->actor?->only(['name', 'username']),
+                'actor' => $history->actor_snapshot === null
+                    ? $history->actor?->only(['name', 'username'])
+                    : array_intersect_key($history->actor_snapshot, array_flip(['name', 'username'])),
+                'actor_is_historical' => $history->actor_snapshot !== null,
                 'before' => $this->safeSnapshot($history->before),
                 'after' => $this->safeSnapshot($history->after),
                 'created_at' => $history->created_at?->toIso8601String(),

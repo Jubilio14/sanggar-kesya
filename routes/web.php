@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\UserController;
+use App\Http\Controllers\Admin\CatalogController;
 use App\Http\Controllers\WorkspaceController;
 use Illuminate\Support\Facades\Route;
 
@@ -12,6 +13,11 @@ Route::middleware('auth')->group(function () {
 
     Route::prefix('admin')->name('admin.')->middleware('superadmin')->group(function () {
         Route::get('/', [WorkspaceController::class, 'admin'])->name('dashboard');
+        Route::get('catalog', [CatalogController::class, 'index'])->name('catalog.index');
+        Route::post('products', [CatalogController::class, 'storeProduct'])->name('products.store');
+        Route::patch('products/{product}', [CatalogController::class, 'updateProduct'])->name('products.update');
+        Route::post('products/{product}/stock', [CatalogController::class, 'stock'])->name('products.stock');
+        Route::get('products/{product}/history', [CatalogController::class, 'productHistory'])->name('products.history');
         Route::get('users', [UserController::class, 'index'])->name('users.index');
         Route::post('users', [UserController::class, 'store'])->name('users.store');
         Route::get('users/{user}', [UserController::class, 'show'])->name('users.show');

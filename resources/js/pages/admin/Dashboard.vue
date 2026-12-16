@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { Head, Link } from '@inertiajs/vue3';
 import { dashboard } from '@/routes/admin';
+import { index as catalogIndex } from '@/routes/admin/catalog';
+import { index as usersIndex } from '@/routes/admin/users';
 import { dashboard as posDashboard } from '@/routes/pos';
 
 defineOptions({
@@ -25,7 +27,9 @@ const modules = ['Barang & Stok', 'Customer', 'Transaksi', 'Laporan Pendapatan',
         <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             <section v-for="module in modules" :key="module" class="rounded border p-4">
                 <h2 class="font-medium">{{ module }}</h2>
-                <p class="mt-1 text-sm text-muted-foreground">Belum tersedia</p>
+                <Link v-if="module === 'Barang & Stok'" :href="catalogIndex()" class="mt-1 inline-block text-sm underline">Kelola barang</Link>
+                <Link v-else-if="module === 'Manajemen Pengguna'" :href="usersIndex()" class="mt-1 inline-block text-sm underline">Kelola pengguna</Link>
+                <p v-else class="mt-1 text-sm text-muted-foreground">Belum tersedia</p>
             </section>
         </div>
         <p class="text-xs text-muted-foreground">Tampilan sementara untuk pengembangan. Data bisnis belum ditampilkan.</p>

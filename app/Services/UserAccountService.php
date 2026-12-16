@@ -20,7 +20,8 @@ class UserAccountService
     {
         return DB::transaction(function () use ($name, $username, $password, $actor) {
             if ($actor !== null) {
-                $this->requireSuperadmin(User::query()->lockForUpdate()->findOrFail($actor->id));
+                $actor = User::query()->lockForUpdate()->findOrFail($actor->id);
+                $this->requireSuperadmin($actor);
             }
             $username = Str::lower(trim($username));
             Validator::make(compact('name', 'username', 'password'), [
@@ -63,10 +64,13 @@ class UserAccountService
         DB::transaction(function () use ($actor, $name, $username) {
             $user = User::query()->lockForUpdate()->findOrFail($actor->id);
             $this->requireActive($user);
+            $name = trim($name);
+            $username = Str::lower(trim($username));
+            Validator::make(compact('name', 'username'), $this->profileRules($user->id))->validate();
             $before = $this->snapshot($user);
             $user->update(compact('name', 'username'));
             if ($before !== $this->snapshot($user)) {
-                $this->record($user, $actor, 'profile_updated', $before, $this->snapshot($user));
+                $this->record($user, $user, 'profile_updated', $before, $this->snapshot($user), $before);
             }
         }, 3);
     }
@@ -76,14 +80,16 @@ class UserAccountService
     {
         DB::transaction(function () use ($actor, $target, $name, $username) {
             $users = User::query()->whereIn('id', [$actor->id, $target->id])->orderBy('id')->lockForUpdate()->get()->keyBy('id');
-            $this->requireSuperadmin($users->get($actor->id));
+            $actor = $users->get($actor->id);
+            $this->requireSuperadmin($actor);
             $user = $users->get($target->id) ?? throw new AuthorizationException;
+            $name = trim($name);
             $username = Str::lower(trim($username));
             Validator::make(compact('name', 'username'), $this->profileRules($user->id))->validate();
             $before = $this->snapshot($user);
             $user->update(compact('name', 'username'));
             if ($before !== $this->snapshot($user)) {
-                $this->record($user, $actor, 'profile_updated', $before, $this->snapshot($user));
+                $this->record($user, $actor, 'profile_updated', $before, $this->snapshot($user), $actor->is($user) ? $before : null);
             }
         }, 3);
     }
@@ -96,9 +102,12 @@ class UserAccountService
             if (! Hash::check($current, $user->password)) {
                 throw ValidationException::withMessages(['current_password' => __('The password is incorrect.')]);
             }
+            Validator::make(['password' => $password], [
+                'password' => ['required', 'string', Password::defaults()],
+            ])->validate();
             $user->update(['password' => $password]);
             $this->revokeSessions($user, $sessionId);
-            $this->record($user, $actor, 'password_changed');
+            $this->record($user, $user, 'password_changed');
         }, 3);
     }
 
@@ -107,7 +116,8 @@ class UserAccountService
     {
         DB::transaction(function () use ($actor, $target, $password) {
             $users = User::query()->whereIn('id', [$actor->id, $target->id])->orderBy('id')->lockForUpdate()->get()->keyBy('id');
-            $this->requireSuperadmin($users->get($actor->id));
+            $actor = $users->get($actor->id);
+            $this->requireSuperadmin($actor);
             $user = $users->get($target->id) ?? throw new AuthorizationException;
             Validator::make(['password' => $password], [
                 'password' => ['required', 'string', Password::defaults()],
@@ -123,7 +133,8 @@ class UserAccountService
     {
         DB::transaction(function () use ($actor, $target, $active, $superadmin) {
             $users = User::query()->orderBy('id')->lockForUpdate()->get()->keyBy('id');
-            $this->requireSuperadmin($users->get($actor->id));
+            $actor = $users->get($actor->id);
+            $this->requireSuperadmin($actor);
             $user = $users->get($target->id) ?? throw new AuthorizationException;
             if ($user->is_active && $user->is_superadmin && (! $active || ! $superadmin)
                 && ! $users->contains(fn (User $other) => $other->id !== $user->id && $other->is_active && $other->is_superadmin)) {
@@ -136,7 +147,7 @@ class UserAccountService
             }
             $user->save();
             $this->revokeSessions($user);
-            $this->record($user, $actor, 'access_updated', $before, $this->snapshot($user));
+            $this->record($user, $actor, 'access_updated', $before, $this->snapshot($user), $actor->is($user) ? $before : null);
         }, 3);
     }
 
@@ -172,10 +183,13 @@ class UserAccountService
     }
 
     /** @param array<string, mixed>|null $before @param array<string, mixed>|null $after */
-    private function record(User $user, ?User $actor, string $action, ?array $before = null, ?array $after = null): void
+    private function record(User $user, ?User $actor, string $action, ?array $before = null, ?array $after = null, ?array $actorBefore = null): void
     {
         $user->histories()->create([
             'actor_id' => $actor?->id,
+            'actor_snapshot' => $actor === null ? null : array_intersect_key(
+                $actorBefore ?? $this->snapshot($actor), array_flip(['ulid', 'name', 'username'])
+            ),
             'action' => $action,
             'before' => $before,
             'after' => $after,

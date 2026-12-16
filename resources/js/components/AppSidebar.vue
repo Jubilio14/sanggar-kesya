@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Link } from "@inertiajs/vue3";
-import { ArrowRightLeft, LayoutGrid, Users } from "@lucide/vue";
+import { ArrowRightLeft, LayoutGrid, Users, Shirt } from "@lucide/vue";
 import AppLogo from "@/components/AppLogo.vue";
 import NavMain from "@/components/NavMain.vue";
 import NavUser from "@/components/NavUser.vue";
@@ -14,6 +14,7 @@ import {
     SidebarMenuItem,
 } from "@/components/ui/sidebar";
 import { dashboard } from "@/routes/admin";
+import { index as catalogIndex } from "@/routes/admin/catalog";
 import { index as usersIndex } from "@/routes/admin/users";
 import { dashboard as posDashboard } from "@/routes/pos";
 import type { NavItem } from "@/types";
@@ -23,6 +24,11 @@ const mainNavItems: NavItem[] = [
         title: "Dashboard",
         href: dashboard(),
         icon: LayoutGrid,
+    },
+    {
+        title: "Barang & Stok",
+        href: catalogIndex(),
+        icon: Shirt,
     },
     {
         title: "Manajemen Pengguna",

@@ -1,0 +1,16 @@
+{
+  "id": "/",
+  "name": "Sanggar Kesya",
+  "short_name": "Kesya",
+  "lang": "id",
+  "description": "Sistem persewaan dan monitoring Sanggar Kesya",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#303030",
+  "icons": [
+    { "src": "/icons/kesya-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/kesya-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

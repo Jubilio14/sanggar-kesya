@@ -10,11 +10,11 @@ class UserHistory extends Model
 {
     public const UPDATED_AT = null;
 
-    protected $fillable = ['actor_id', 'action', 'before', 'after'];
+    protected $fillable = ['actor_id', 'actor_snapshot', 'action', 'before', 'after'];
 
     protected function casts(): array
     {
-        return ['before' => 'array', 'after' => 'array'];
+        return ['before' => 'array', 'after' => 'array', 'actor_snapshot' => 'array'];
     }
 
     protected static function booted(): void
