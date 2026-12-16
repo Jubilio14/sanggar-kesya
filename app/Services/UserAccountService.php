@@ -71,6 +71,23 @@ class UserAccountService
         }, 3);
     }
 
+    /** Edit an account's identity without changing its password or privileges. */
+    public function updateIdentity(User $actor, User $target, string $name, string $username): void
+    {
+        DB::transaction(function () use ($actor, $target, $name, $username) {
+            $users = User::query()->whereIn('id', [$actor->id, $target->id])->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+            $this->requireSuperadmin($users->get($actor->id));
+            $user = $users->get($target->id) ?? throw new AuthorizationException;
+            $username = Str::lower(trim($username));
+            Validator::make(compact('name', 'username'), $this->profileRules($user->id))->validate();
+            $before = $this->snapshot($user);
+            $user->update(compact('name', 'username'));
+            if ($before !== $this->snapshot($user)) {
+                $this->record($user, $actor, 'profile_updated', $before, $this->snapshot($user));
+            }
+        }, 3);
+    }
+
     public function changePassword(User $actor, #[\SensitiveParameter] string $current, #[\SensitiveParameter] string $password, string $sessionId): void
     {
         DB::transaction(function () use ($actor, $current, $password, $sessionId) {

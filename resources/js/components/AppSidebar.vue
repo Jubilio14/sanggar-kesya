@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { Link } from '@inertiajs/vue3';
-import { ArrowRightLeft, LayoutGrid } from '@lucide/vue';
-import AppLogo from '@/components/AppLogo.vue';
-import NavMain from '@/components/NavMain.vue';
-import NavUser from '@/components/NavUser.vue';
+import { Link } from "@inertiajs/vue3";
+import { ArrowRightLeft, LayoutGrid, Users } from "@lucide/vue";
+import AppLogo from "@/components/AppLogo.vue";
+import NavMain from "@/components/NavMain.vue";
+import NavUser from "@/components/NavUser.vue";
 import {
     Sidebar,
     SidebarContent,
@@ -12,19 +12,25 @@ import {
     SidebarMenu,
     SidebarMenuButton,
     SidebarMenuItem,
-} from '@/components/ui/sidebar';
-import { dashboard } from '@/routes/admin';
-import { dashboard as posDashboard } from '@/routes/pos';
-import type { NavItem } from '@/types';
+} from "@/components/ui/sidebar";
+import { dashboard } from "@/routes/admin";
+import { index as usersIndex } from "@/routes/admin/users";
+import { dashboard as posDashboard } from "@/routes/pos";
+import type { NavItem } from "@/types";
 
 const mainNavItems: NavItem[] = [
     {
-        title: 'Dashboard',
+        title: "Dashboard",
         href: dashboard(),
         icon: LayoutGrid,
     },
     {
-        title: 'Buka Kasir',
+        title: "Manajemen Pengguna",
+        href: usersIndex(),
+        icon: Users,
+    },
+    {
+        title: "Buka Kasir",
         href: posDashboard(),
         icon: ArrowRightLeft,
     },
