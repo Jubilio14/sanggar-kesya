@@ -87,3 +87,12 @@ test('guest document broadcasts logout but does not poll', async () => {
     a.events.get('storage')({ key: 'kesya.session-context.v1', newValue: 'session-B' });
     assert.equal(a.reloads(), 1);
 });
+
+test('throttled heartbeat hides private content without triggering a reload storm', async () => {
+    const a = setup({ result: { ok: false, status: 429, headers: { get: () => '60' } } });
+    await a.tick();
+    await a.tick();
+    assert.equal(a.document.documentElement.style.visibility, 'hidden');
+    assert.equal(a.reloads(), 0);
+    assert.equal(a.calls.length, 1);
+});

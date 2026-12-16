@@ -34,6 +34,6 @@ class RevenueReportExportService
     public static function safeText(string $text): string
     {
         // Prevent spreadsheet formula interpretation, including leading whitespace/control characters.
-        return preg_match('/^(?:[\x00-\x20]*[=+\-@]|[\x00-\x1F])/', $text) ? "'".$text : $text;
+        return preg_match('/^(?:[\p{Z}\p{C}]*[=+\-@＝＋－＠]|[\p{C}])/u', $text) !== 0 ? "'".$text : $text;
     }
 }

@@ -27,7 +27,7 @@
     <nav class="controls" aria-label="Cetak nota">
         <a href="{{ route('pos.rentals.receipt', ['rental' => $reference, 'width' => 58]) }}">58 mm</a>
         <a href="{{ route('pos.rentals.receipt', ['rental' => $reference, 'width' => 80]) }}">80 mm</a>
-        <button id="system-print" type="button" onclick="window.print()">Cetak / Simpan PDF</button>
+        <button id="system-print" type="button">Cetak / Simpan PDF</button>
         <button id="ble-connect" type="button" disabled>Hubungkan BLE</button>
         <button id="ble-print" type="button" disabled>Cetak BLE</button>
         <button id="ble-disconnect" type="button" disabled>Putuskan koneksi</button>

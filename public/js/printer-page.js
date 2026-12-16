@@ -51,6 +51,7 @@ if (form) {
         prefs = savePreferences(defaults); printer.disconnect(); fill(); applyWidth(); notify('Preferensi printer dikembalikan ke default.');
     }));
 }
+byId('system-print')?.addEventListener('click', () => window.print());
 byId('ble-connect')?.addEventListener('click', () => void run(() => printer.connect(prefs)));
 byId('ble-disconnect')?.addEventListener('click', () => { printer.disconnect(); refresh(); });
 byId('ble-print')?.addEventListener('click', () => void run(async () => {

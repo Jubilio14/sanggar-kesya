@@ -21,12 +21,12 @@ use Illuminate\Support\Facades\Route;
 Route::get('/', [WorkspaceController::class, 'entry'])->name('home');
 
 Route::middleware('auth')->group(function () {
-    Route::get('session/status', SessionStatusController::class)->name('session.status');
+    Route::get('session/status', SessionStatusController::class)->middleware('throttle:session-check')->name('session.status');
 
     // Compatibility entry point for existing starter-kit links and redirects.
     Route::get('dashboard', [WorkspaceController::class, 'entry'])->name('dashboard');
 
-    Route::prefix('admin')->name('admin.')->middleware('superadmin')->group(function () {
+    Route::prefix('admin')->name('admin.')->middleware(['superadmin', 'throttle:workspace'])->group(function () {
         Route::get('/', [WorkspaceController::class, 'admin'])->name('dashboard');
         Route::get('catalog', [CatalogController::class, 'index'])->name('catalog.index');
         Route::post('products', [CatalogController::class, 'storeProduct'])->name('products.store');
@@ -48,32 +48,32 @@ Route::middleware('auth')->group(function () {
         Route::patch('payment-methods/{paymentMethod}', [PaymentMethodController::class, 'update'])->name('payment-methods.update');
         Route::patch('payment-methods/{paymentMethod}/status', [PaymentMethodController::class, 'status'])->name('payment-methods.status');
         Route::get('revenue-report', [RevenueReportController::class, 'index'])->name('revenue-report.index');
-        Route::get('revenue-report/export', [RevenueReportController::class, 'export'])->middleware('throttle:10,1')->name('revenue-report.export');
+        Route::get('revenue-report/export', [RevenueReportController::class, 'export'])->middleware('throttle:report-export')->name('revenue-report.export');
         Route::get('users', [UserController::class, 'index'])->name('users.index');
         Route::post('users', [UserController::class, 'store'])->name('users.store');
         Route::get('users/{user}', [UserController::class, 'show'])->name('users.show');
         Route::patch('users/{user}', [UserController::class, 'update'])->name('users.update');
-        Route::patch('users/{user}/access', [UserController::class, 'updateAccess'])->middleware('throttle:10,1')->name('users.access');
-        Route::put('users/{user}/password', [UserController::class, 'resetPassword'])->middleware('throttle:10,1')->name('users.password');
+        Route::patch('users/{user}/access', [UserController::class, 'updateAccess'])->middleware('throttle:account-admin')->name('users.access');
+        Route::put('users/{user}/password', [UserController::class, 'resetPassword'])->middleware('throttle:account-admin')->name('users.password');
     });
 
-    Route::prefix('pos')->name('pos.')->group(function () {
+    Route::prefix('pos')->name('pos.')->middleware('throttle:workspace')->group(function () {
         Route::get('/', [WorkspaceController::class, 'pos'])->name('dashboard');
-        Route::get('customers', [PosCustomerController::class, 'index'])->name('customers.index');
-        Route::post('customers', [PosCustomerController::class, 'store'])->middleware('throttle:30,1')->name('customers.store');
-        Route::get('products', [RentalController::class, 'products'])->name('products.index');
+        Route::get('customers', [PosCustomerController::class, 'index'])->middleware('throttle:pos-search')->name('customers.index');
+        Route::post('customers', [PosCustomerController::class, 'store'])->middleware('throttle:pos-customer-create')->name('customers.store');
+        Route::get('products', [RentalController::class, 'products'])->middleware('throttle:pos-search')->name('products.index');
         Route::get('payment-methods', [RentalController::class, 'paymentMethods'])->name('payment-methods.index');
         Route::get('late-fee-policy', [RentalController::class, 'lateFeePolicy'])->name('late-fee-policy.show');
         Route::get('printer', [PrinterController::class, 'show'])->name('printer.show');
         Route::get('monitoring', [RentalMonitoringController::class, 'index'])->name('monitoring.index');
         Route::get('rentals/create', [RentalController::class, 'create'])->name('rentals.create');
-        Route::post('rentals', [RentalController::class, 'store'])->middleware('throttle:30,1')->name('rentals.store');
+        Route::post('rentals', [RentalController::class, 'store'])->middleware('throttle:pos-checkout')->name('rentals.store');
         Route::get('rentals', [RentalManagementController::class, 'index'])->name('rentals.index');
         Route::get('rentals/{rental}/receipt', [RentalReceiptController::class, 'show'])->name('rentals.receipt');
         Route::get('rentals/{rental}', [RentalManagementController::class, 'show'])->name('rentals.show');
-        Route::patch('rentals/{rental}', [RentalManagementController::class, 'update'])->middleware('superadmin')->name('rentals.update');
-        Route::post('rentals/{rental}/return', [RentalReturnController::class, 'store'])->name('rentals.return');
-        Route::post('rentals/{rental}/cancel', [RentalManagementController::class, 'cancel'])->middleware('superadmin')->name('rentals.cancel');
+        Route::patch('rentals/{rental}', [RentalManagementController::class, 'update'])->middleware(['superadmin', 'throttle:pos-correction'])->name('rentals.update');
+        Route::post('rentals/{rental}/return', [RentalReturnController::class, 'store'])->middleware('throttle:pos-return')->name('rentals.return');
+        Route::post('rentals/{rental}/cancel', [RentalManagementController::class, 'cancel'])->middleware(['superadmin', 'throttle:pos-correction'])->name('rentals.cancel');
     });
 });
 

@@ -3,14 +3,12 @@
 namespace App\Providers;
 
 use App\Actions\Auth\AttemptActiveUser;
+use App\Support\RequestRateLimits;
 use App\Http\Responses\WorkspaceLoginResponse;
 use App\Http\Responses\WorkspaceLogoutResponse;
 use Laravel\Fortify\Contracts\LogoutResponse;
-use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
-use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Laravel\Fortify\Actions\CanonicalizeUsername;
 use Laravel\Fortify\Actions\EnsureLoginIsNotThrottled;
@@ -46,12 +44,6 @@ class FortifyServiceProvider extends ServiceProvider
 
         Fortify::confirmPasswordView(fn () => Inertia::render('auth/ConfirmPassword'));
 
-        RateLimiter::for('login', function (Request $request) {
-            $username = $request->input(Fortify::username());
-            $username = is_string($username) ? Str::lower($username) : '';
-            $throttleKey = Str::transliterate($username.'|'.$request->ip());
-
-            return Limit::perMinute(5)->by($throttleKey);
-        });
+        RequestRateLimits::register();
     }
 }

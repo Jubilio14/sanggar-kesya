@@ -11,7 +11,7 @@ class CatalogQueryService
     public function listing(string $search, string $status): LengthAwarePaginator
     {
         return Product::query()
-            ->when($search !== '', fn ($q) => $q->where('name', 'like', '%'.$search.'%'))
+            ->when($search !== '', fn ($q) => $q->whereRaw("name LIKE ? ESCAPE '!'", ['%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $search).'%']))
             ->when($status !== '', fn ($q) => $q->where('is_active', $status === 'active'))
             ->orderBy('name')->orderBy('id')->paginate(20)->withQueryString()
             ->through(fn (Product $product) => $this->present($product));

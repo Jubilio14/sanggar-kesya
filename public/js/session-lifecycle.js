@@ -7,6 +7,7 @@
     const key = 'kesya.session-context.v1';
     let reloading = false;
     let pending = false;
+    let retryAt = 0;
     const hide = () => { document.documentElement.style.visibility = 'hidden'; };
     const reload = () => {
         if (reloading) return;
@@ -27,7 +28,7 @@
     const verify = async (hideFirst = false) => {
         if (reloading || document.visibilityState !== 'visible') return;
         if (hideFirst) hide();
-        if (pending) return;
+        if (pending || Date.now() < retryAt) return;
         pending = true;
         try {
             const response = await window.fetch(endpoint, {
@@ -35,6 +36,13 @@
                 headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-Kesya-Session-Context': context },
                 signal: AbortSignal.timeout(15000),
             });
+            if (response.status === 429) {
+                // Keep private DOM hidden, but do not create a reload storm during throttling.
+                hide();
+                const seconds = Number(response.headers.get('Retry-After')) || 30;
+                retryAt = Date.now() + Math.max(1, seconds) * 1000;
+                return;
+            }
             if (!response.ok || (await response.json()).context !== context) return reload();
             if (!reloading && document.visibilityState === 'visible') document.documentElement.style.visibility = '';
         } catch {

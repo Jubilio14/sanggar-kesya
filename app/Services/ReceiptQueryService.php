@@ -36,7 +36,7 @@ class ReceiptQueryService
                 'net' => $money($rental->payments()->sum('amount')),
                 'returned_at' => $rental->returned_at ? 'Dikembalikan: '.$rental->returned_at->copy()->timezone('Asia/Jakarta')->format('d/m/Y H:i').' WIB' : '',
             ];
-            return ['text' => ReceiptTemplateData::render($template['body'], [...$template, ...$values]), 'width' => $width ?? $template['paper_width'], 'fontSize' => $template['font_size'], 'alignment' => $template['alignment'], 'revision' => $template['revision'], 'reference' => $rental->ulid, 'cancelled' => $rental->status === 'cancelled'];
+            return ['text' => ReceiptTemplateData::render($template['body'], [...$template, ...$values]), ...ReceiptTemplateData::printStyle($template, $width), 'revision' => $template['revision'], 'reference' => $rental->ulid, 'cancelled' => $rental->status === 'cancelled'];
         });
     }
 

@@ -47,6 +47,18 @@ TEXT;
         return ['store_name' => ['required', 'string', 'max:100'], 'store_address' => ['nullable', 'string', 'max:250'], 'store_phone' => ['nullable', 'string', 'max:50'], 'footer' => ['nullable', 'string', 'max:500'], 'body' => ['required', 'string', 'max:4000'], 'paper_width' => ['required', 'integer', 'in:58,80'], 'font_size' => ['required', 'integer', 'between:9,14'], 'alignment' => ['required', 'in:left,center'], 'revision' => ['required', 'integer', 'min:1'], 'reason' => ['required', 'string', 'max:500']];
     }
 
+    /** Defense in depth for legacy or externally modified stored settings. */
+    public static function printStyle(array $settings, ?int $width = null): array
+    {
+        $paper = $width ?? ($settings['paper_width'] ?? 58);
+        $font = $settings['font_size'] ?? 11;
+        return [
+            'width' => in_array($paper, [58, 80], true) ? $paper : 58,
+            'fontSize' => is_int($font) && $font >= 9 && $font <= 14 ? $font : 11,
+            'alignment' => ($settings['alignment'] ?? null) === 'center' ? 'center' : 'left',
+        ];
+    }
+
     public static function validateBody(string $body): void
     {
         preg_match_all('/\{\{\s*([a-z_]+)\s*\}\}/', $body, $matches);

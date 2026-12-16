@@ -32,8 +32,9 @@ class UserController extends Controller
             ->select(['ulid', 'name', 'username', 'is_active', 'is_superadmin', 'created_at'])
             ->when($search !== '', function ($query) use ($search) {
                 $query->where(function ($query) use ($search) {
-                    $query->where('name', 'like', '%'.$search.'%')
-                        ->orWhere('username', 'like', '%'.$search.'%');
+                    $pattern = '%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $search).'%';
+                    $query->whereRaw("name LIKE ? ESCAPE '!'", [$pattern])
+                        ->orWhereRaw("username LIKE ? ESCAPE '!'", [$pattern]);
                 });
             })
             ->when($status !== '', fn ($query) => $query->where('is_active', $status === 'active'))

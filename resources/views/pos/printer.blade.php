@@ -29,7 +29,7 @@
         <div class="actions"><button id="printer-save" type="submit">Simpan preferensi</button><button id="printer-reset" type="button">Reset</button></div>
     </form>
     <section><h2>Test print</h2><p id="ble-support" class="muted"></p><p id="printer-status" role="status" aria-live="polite">Printer belum terhubung.</p><p id="paper-label" class="muted"></p>
-        <div class="actions"><button id="system-print" type="button" onclick="window.print()">Test print sistem / PDF</button><button id="ble-connect" type="button" disabled>Hubungkan BLE</button><button id="ble-print" type="button" disabled>Test print BLE</button><button id="ble-disconnect" type="button" disabled>Putuskan koneksi</button></div>
+        <div class="actions"><button id="system-print" type="button">Test print sistem / PDF</button><button id="ble-connect" type="button" disabled>Hubungkan BLE</button><button id="ble-print" type="button" disabled>Test print BLE</button><button id="ble-disconnect" type="button" disabled>Putuskan koneksi</button></div>
         <p class="muted">Untuk USB atau Bluetooth yang sudah tersedia pada sistem operasi, pilih printer di dialog cetak. Mode BLE teks tidak mengikuti ukuran font CSS; periksa ukuran kertas dan hasil fisik printer.</p></section></div>
     <div id="print-paper" data-width="{{ $width }}" data-alignment="left"><pre data-print-text>SANGGAR KESYA
 TEST PRINT
