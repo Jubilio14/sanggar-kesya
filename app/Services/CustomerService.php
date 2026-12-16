@@ -1,0 +1,77 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Customer;
+use App\Models\User;
+use App\Support\CustomerData;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
+
+class CustomerService
+{
+    public function save(User $actor, array $data, ?Customer $target = null): Customer
+    {
+        return DB::transaction(function () use ($actor, $data, $target) {
+            $actor = $this->authorize($actor);
+            $data = Validator::make(CustomerData::normalize($data), CustomerData::identityRules(), CustomerData::messages())->validate();
+            $customer = $target ? Customer::query()->lockForUpdate()->findOrFail($target->id) : new Customer;
+            $before = $customer->exists ? $this->snapshot($customer) : null;
+            $customer->fill([
+                'name' => $data['name'],
+                'phone' => $data['phone'],
+                'address' => $data['address'] ?? null,
+                'notes' => $data['notes'] ?? null,
+            ]);
+            if (! $customer->exists || $customer->isDirty()) {
+                $customer->save();
+                $customer->refresh();
+                $this->record($customer, $actor, $before === null ? 'created' : 'updated', $before);
+            }
+            return $customer;
+        }, 3);
+    }
+
+    public function setStatus(User $actor, Customer $target, array $data): Customer
+    {
+        return DB::transaction(function () use ($actor, $target, $data) {
+            $actor = $this->authorize($actor);
+            $data = Validator::make(CustomerData::normalize($data), CustomerData::statusRules(), CustomerData::messages())->validate();
+            $customer = Customer::query()->lockForUpdate()->findOrFail($target->id);
+            $active = (bool) $data['is_active'];
+            if ($customer->is_active !== $active) {
+                $before = $this->snapshot($customer);
+                $customer->forceFill(['is_active' => $active])->save();
+                $this->record($customer, $actor, $active ? 'activated' : 'deactivated', $before, $data['reason']);
+            }
+            return $customer;
+        }, 3);
+    }
+
+    private function authorize(User $actor): User
+    {
+        $current = User::query()->lockForUpdate()->findOrFail($actor->id);
+        if (! $current->is_active || ! $current->is_superadmin) {
+            throw new AuthorizationException;
+        }
+        return $current;
+    }
+
+    private function snapshot(Customer $customer): array
+    {
+        return $customer->only(['ulid', 'name', 'phone', 'address', 'notes', 'is_active']);
+    }
+
+    private function record(Customer $customer, User $actor, string $action, ?array $before, ?string $reason = null): void
+    {
+        $customer->histories()->create([
+            'actor_id' => $actor->id,
+            'actor_snapshot' => $actor->only(['ulid', 'name', 'username']),
+            'action' => $action,
+            'before' => $before,
+            'after' => $this->snapshot($customer),
+            'reason' => $reason,
+        ]);
+    }
+}
