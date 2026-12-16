@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Rental;
 use App\Models\PaymentMethod;
 use App\Models\User;
+use App\Support\ActorAuthorization;
 use App\Support\RentalAuditSnapshot;
 use App\Support\RentalManagementData;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -31,7 +32,7 @@ class RentalManagementService
     private function mutate(User $actor, Rental $rental, array $data, bool $cancel): Rental
     {
         return DB::transaction(function () use ($actor, $rental, $data, $cancel) {
-            $actor = User::query()->lockForUpdate()->findOrFail($actor->id);
+            $actor = ActorAuthorization::lock($actor);
             if (! $actor->is_active || ! $actor->is_superadmin) {
                 throw new AuthorizationException;
             }

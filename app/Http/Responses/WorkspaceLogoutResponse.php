@@ -12,6 +12,8 @@ class WorkspaceLogoutResponse extends LogoutResponse
         // Fortify has already invalidated the session and regenerated the CSRF token.
         Inertia::clearHistory();
 
-        return parent::toResponse($request);
+        return $request->header('X-Inertia')
+            ? Inertia::location(route('login'))
+            : parent::toResponse($request);
     }
 }

@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Product;
 use App\Models\User;
+use App\Support\ActorAuthorization;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
@@ -65,7 +66,7 @@ class CatalogService
 
     private function authorize(User $actor): User
     {
-        $current = User::query()->lockForUpdate()->findOrFail($actor->id);
+        $current = ActorAuthorization::lock($actor);
         if (! $current->is_active || ! $current->is_superadmin) {
             throw new AuthorizationException;
         }

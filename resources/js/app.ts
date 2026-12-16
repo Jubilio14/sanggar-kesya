@@ -10,6 +10,15 @@ import { initializeFlashToast } from '@/lib/flashToast';
 const appName = import.meta.env.VITE_APP_NAME || 'Laravel';
 
 void createInertiaApp({
+    defaults: {
+        visitOptions: (_href, options) => ({
+            ...options,
+            headers: {
+                ...options.headers,
+                'X-Kesya-Session-Context': document.querySelector<HTMLMetaElement>('meta[name="kesya-session-context"]')?.content ?? '',
+            },
+        }),
+    },
     title: (title) => (title ? `${title} - ${appName}` : appName),
     layout: (name) => {
         switch (true) {

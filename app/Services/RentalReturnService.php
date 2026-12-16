@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Rental;
 use App\Models\User;
+use App\Support\ActorAuthorization;
 use App\Support\RentalAuditSnapshot;
 use App\Support\RentalReturnData;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -19,7 +20,7 @@ class RentalReturnService
     {
         $data = Validator::make($input, RentalReturnData::rules())->validate();
         return DB::transaction(function () use ($actor, $rental, $data) {
-            $actor = User::query()->lockForUpdate()->findOrFail($actor->id);
+            $actor = ActorAuthorization::lock($actor);
             if (! $actor->is_active) throw new AuthorizationException;
             $rental = Rental::query()->lockForUpdate()->findOrFail($rental->id);
             if ((int) $rental->histories()->max('id') !== (int) $data['revision']) {

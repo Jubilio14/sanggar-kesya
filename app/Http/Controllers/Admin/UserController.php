@@ -97,7 +97,7 @@ class UserController extends Controller
 
     public function updateAccess(UpdateUserAccessRequest $request, User $user, UserAccountService $accounts): RedirectResponse
     {
-        $accounts->setAccess($request->user(), $user, $request->boolean('is_active'), $request->boolean('is_superadmin'));
+        $accounts->setAccess($request->user(), $user, (bool) $request->validated('is_active'), (bool) $request->validated('is_superadmin'));
         Inertia::flash('toast', ['type' => 'success', 'message' => 'Hak akses berhasil diperbarui.']);
 
         return to_route('admin.users.show', $user);

@@ -4,6 +4,9 @@
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <script src="{{ asset('js/session-history-guard.js') }}?v=1"></script>
+    <meta name="kesya-session-context" content="{{ session(\App\Support\SessionLifecycle::KEY.'.context', '') }}">
+    <meta name="kesya-session-status" content="{{ route('session.status', [], false) }}">
+    <script src="{{ asset('js/session-lifecycle.js') }}?v=1" defer></script>
 
         {{-- Inline script to detect system dark mode preference and apply it immediately --}}
         <script>

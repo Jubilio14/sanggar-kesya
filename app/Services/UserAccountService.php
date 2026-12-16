@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Concerns\ProfileValidationRules;
 use App\Models\User;
+use App\Support\ActorAuthorization;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -20,7 +21,7 @@ class UserAccountService
     {
         return DB::transaction(function () use ($name, $username, $password, $actor) {
             if ($actor !== null) {
-                $actor = User::query()->lockForUpdate()->findOrFail($actor->id);
+                $actor = ActorAuthorization::lock($actor);
                 $this->requireSuperadmin($actor);
             }
             $username = Str::lower(trim($username));
@@ -62,7 +63,7 @@ class UserAccountService
     public function updateProfile(User $actor, string $name, string $username): void
     {
         DB::transaction(function () use ($actor, $name, $username) {
-            $user = User::query()->lockForUpdate()->findOrFail($actor->id);
+            $user = ActorAuthorization::lock($actor);
             $this->requireActive($user);
             $name = trim($name);
             $username = Str::lower(trim($username));
@@ -80,7 +81,7 @@ class UserAccountService
     {
         DB::transaction(function () use ($actor, $target, $name, $username) {
             $users = User::query()->whereIn('id', [$actor->id, $target->id])->orderBy('id')->lockForUpdate()->get()->keyBy('id');
-            $actor = $users->get($actor->id);
+            $actor = ActorAuthorization::current($actor, $users->get($actor->id));
             $this->requireSuperadmin($actor);
             $user = $users->get($target->id) ?? throw new AuthorizationException;
             $name = trim($name);
@@ -94,10 +95,10 @@ class UserAccountService
         }, 3);
     }
 
-    public function changePassword(User $actor, #[\SensitiveParameter] string $current, #[\SensitiveParameter] string $password, string $sessionId): void
+    public function changePassword(User $actor, #[\SensitiveParameter] string $current, #[\SensitiveParameter] string $password, string $sessionId): User
     {
-        DB::transaction(function () use ($actor, $current, $password, $sessionId) {
-            $user = User::query()->lockForUpdate()->findOrFail($actor->id);
+        return DB::transaction(function () use ($actor, $current, $password, $sessionId) {
+            $user = ActorAuthorization::lock($actor);
             $this->requireActive($user);
             if (! Hash::check($current, $user->password)) {
                 throw ValidationException::withMessages(['current_password' => __('The password is incorrect.')]);
@@ -108,6 +109,8 @@ class UserAccountService
             $user->update(['password' => $password]);
             $this->revokeSessions($user, $sessionId);
             $this->record($user, $user, 'password_changed');
+
+            return $user;
         }, 3);
     }
 
@@ -116,7 +119,7 @@ class UserAccountService
     {
         DB::transaction(function () use ($actor, $target, $password) {
             $users = User::query()->whereIn('id', [$actor->id, $target->id])->orderBy('id')->lockForUpdate()->get()->keyBy('id');
-            $actor = $users->get($actor->id);
+            $actor = ActorAuthorization::current($actor, $users->get($actor->id));
             $this->requireSuperadmin($actor);
             $user = $users->get($target->id) ?? throw new AuthorizationException;
             Validator::make(['password' => $password], [
@@ -133,7 +136,7 @@ class UserAccountService
     {
         DB::transaction(function () use ($actor, $target, $active, $superadmin) {
             $users = User::query()->orderBy('id')->lockForUpdate()->get()->keyBy('id');
-            $actor = $users->get($actor->id);
+            $actor = ActorAuthorization::current($actor, $users->get($actor->id));
             $this->requireSuperadmin($actor);
             $user = $users->get($target->id) ?? throw new AuthorizationException;
             if ($user->is_active && $user->is_superadmin && (! $active || ! $superadmin)
@@ -168,7 +171,10 @@ class UserAccountService
 
     private function revokeSessions(User $user, ?string $except = null): void
     {
-        $user->forceFill(['remember_token' => Str::random(60)])->save();
+        $user->forceFill([
+            'remember_token' => Str::random(60),
+            'session_version' => $user->session_version + 1,
+        ])->save();
         $sessions = DB::table('sessions')->where('user_id', $user->id);
         if ($except !== null) {
             $sessions->where('id', '!=', $except);

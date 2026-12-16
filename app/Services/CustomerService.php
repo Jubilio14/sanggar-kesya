@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Customer;
 use App\Models\User;
+use App\Support\ActorAuthorization;
 use App\Support\CustomerData;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
@@ -61,7 +62,7 @@ class CustomerService
 
     private function authorize(User $actor, bool $requireSuperadmin = true): User
     {
-        $current = User::query()->lockForUpdate()->findOrFail($actor->id);
+        $current = ActorAuthorization::lock($actor);
         if (! $current->is_active || ($requireSuperadmin && ! $current->is_superadmin)) {
             throw new AuthorizationException;
         }

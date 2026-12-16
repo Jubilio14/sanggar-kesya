@@ -6,7 +6,7 @@ final class RentalManagementData
 {
     public static function rules(bool $cancel): array
     {
-        $base = ['revision' => ['required', 'integer', 'min:1'], 'reason' => ['required', 'string', 'max:500'], 'stock_confirmed' => ['required', 'accepted'], 'payment_method' => ['nullable', 'string', 'max:40']];
+        $base = [...RentalData::serverOwnedRules(), 'request_id' => ['missing'], 'customer_ulid' => ['missing'], 'pricing_mode' => ['missing'], 'revision' => ['required', 'integer', 'min:1'], 'reason' => ['required', 'string', 'max:500'], 'stock_confirmed' => ['required', 'accepted'], 'payment_method' => ['nullable', 'string', 'max:40']];
         if ($cancel) {
             return [...$base, 'refund_confirmed' => ['required', 'boolean']];
         }

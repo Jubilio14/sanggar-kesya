@@ -10,6 +10,7 @@ use App\Http\Controllers\Admin\RentalSettingController;
 use App\Http\Controllers\Admin\CustomerController;
 use App\Http\Controllers\Admin\CatalogController;
 use App\Http\Controllers\WorkspaceController;
+use App\Http\Controllers\SessionStatusController;
 use App\Http\Controllers\Pos\PosCustomerController;
 use App\Http\Controllers\Pos\RentalController;
 use App\Http\Controllers\Pos\RentalManagementController;
@@ -20,6 +21,8 @@ use Illuminate\Support\Facades\Route;
 Route::get('/', [WorkspaceController::class, 'entry'])->name('home');
 
 Route::middleware('auth')->group(function () {
+    Route::get('session/status', SessionStatusController::class)->name('session.status');
+
     // Compatibility entry point for existing starter-kit links and redirects.
     Route::get('dashboard', [WorkspaceController::class, 'entry'])->name('dashboard');
 

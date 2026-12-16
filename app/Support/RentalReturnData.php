@@ -21,7 +21,8 @@ final class RentalReturnData
             'late_fee_waiver_reason' => ['nullable', 'string', 'max:500'],
             'payment_method' => ['nullable', 'string', 'max:40'],
             'payment_confirmed' => ['sometimes', 'boolean'],
-            'late_fee_settlement' => ['prohibited'], 'returned_at' => ['prohibited'], 'status' => ['prohibited'],
+            ...RentalData::serverOwnedRules(),
+            'request_id' => ['missing'], 'customer_ulid' => ['missing'], 'pricing_mode' => ['missing'],
         ];
     }
 

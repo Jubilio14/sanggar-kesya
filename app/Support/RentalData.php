@@ -4,6 +4,19 @@ namespace App\Support;
 
 class RentalData
 {
+    public static function serverOwnedRules(): array
+    {
+        return array_fill_keys([
+            'id', 'ulid', 'rental_id', 'customer_id', 'customer_snapshot',
+            'created_by', 'actor_id', 'actor_snapshot', 'request_hash',
+            'payment_method_id', 'payment_method_snapshot', 'payment_delta',
+            'refund_amount', 'paid_at', 'returned_at', 'status', 'subtotal',
+            'total_amount', 'billable_days', 'late_fee_snapshot', 'late_fee_settlement',
+            'late_fee_rate', 'late_fee_enabled', 'late_fee_mode',
+            'before', 'after', 'action', 'created_at', 'updated_at',
+        ], ['missing']);
+    }
+
     public static function rules(): array
     {
         return [
@@ -23,10 +36,7 @@ class RentalData
             'notes' => ['nullable', 'string', 'max:1000'],
             'expected_subtotal' => ['sometimes', 'required', 'integer', 'between:0,1000000000000'],
             'expected_policy_revision' => ['sometimes', 'required', 'integer', 'min:1'],
-            'subtotal' => ['prohibited'], 'total_amount' => ['prohibited'],
-            'late_fee_snapshot' => ['prohibited'], 'late_fee_rate' => ['prohibited'],
-            'late_fee_enabled' => ['prohibited'], 'late_fee_mode' => ['prohibited'],
-            'paid_at' => ['prohibited'], 'status' => ['prohibited'], 'created_by' => ['prohibited'],
+            ...self::serverOwnedRules(),
         ];
     }
 

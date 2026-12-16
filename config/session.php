@@ -34,6 +34,16 @@ return [
 
     'lifetime' => (int) env('SESSION_LIFETIME', 120),
 
+    // Heartbeats do not extend the application idle deadline.
+    'absolute_lifetime' => (int) env('SESSION_ABSOLUTE_LIFETIME', 720),
+
+    // Serialize requests sharing a session (including logout and heartbeat).
+    // Requires a cache store supporting atomic locks; database is the default.
+    'block' => true,
+    'block_store' => env('SESSION_BLOCK_STORE', env('APP_ENV') === 'testing' ? 'array' : 'database'),
+    'block_lock_seconds' => 60,
+    'block_wait_seconds' => 10,
+
     'expire_on_close' => env('SESSION_EXPIRE_ON_CLOSE', false),
 
     /*
@@ -169,7 +179,7 @@ return [
     |
     */
 
-    'secure' => env('SESSION_SECURE_COOKIE'),
+    'secure' => env('APP_ENV', 'production') === 'production' ? true : env('SESSION_SECURE_COOKIE'),
 
     /*
     |--------------------------------------------------------------------------
@@ -182,7 +192,7 @@ return [
     |
     */
 
-    'http_only' => env('SESSION_HTTP_ONLY', true),
+    'http_only' => true,
 
     /*
     |--------------------------------------------------------------------------
@@ -199,7 +209,7 @@ return [
     |
     */
 
-    'same_site' => env('SESSION_SAME_SITE', 'lax'),
+    'same_site' => 'lax',
 
     /*
     |--------------------------------------------------------------------------

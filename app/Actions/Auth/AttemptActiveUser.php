@@ -12,7 +12,7 @@ class AttemptActiveUser extends AttemptToAuthenticate
         if ($this->guard->attempt([
             ...$request->only(Fortify::username(), 'password'),
             'is_active' => true,
-        ], $request->boolean('remember'))) {
+        ], false)) {
             return $next($request);
         }
 

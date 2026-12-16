@@ -25,7 +25,7 @@ use Illuminate\Support\Str;
  * @property Carbon|null $updated_at
  */
 #[Fillable(['name', 'username', 'password'])]
-#[Hidden(['password', 'remember_token', 'two_factor_secret', 'two_factor_recovery_codes', 'two_factor_confirmed_at'])]
+#[Hidden(['session_version', 'password', 'remember_token', 'two_factor_secret', 'two_factor_recovery_codes', 'two_factor_confirmed_at'])]
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
@@ -34,6 +34,7 @@ class User extends Authenticatable
     protected $attributes = [
         'is_superadmin' => false,
         'is_active' => true,
+        'session_version' => 1,
     ];
 
     protected static function booted(): void
@@ -64,6 +65,7 @@ class User extends Authenticatable
     {
         return [
             'password' => 'hashed',
+            'session_version' => 'integer',
             'is_superadmin' => 'boolean',
             'is_active' => 'boolean',
         ];

@@ -2,6 +2,7 @@
 
 namespace App\Http\Responses;
 
+use App\Support\SessionLifecycle;
 use Inertia\Inertia;
 use Laravel\Fortify\Contracts\LoginResponse;
 
@@ -9,6 +10,7 @@ class WorkspaceLoginResponse implements LoginResponse
 {
     public function toResponse($request)
     {
+        SessionLifecycle::start($request->session(), $request->user());
         Inertia::clearHistory();
 
         if ($request->wantsJson()) {
@@ -18,6 +20,8 @@ class WorkspaceLoginResponse implements LoginResponse
         // Start each browser login in its assigned workspace, not a stale intended URL.
         $request->session()->forget('url.intended');
 
-        return to_route($request->user()->defaultWorkspaceRoute());
+        $target = route($request->user()->defaultWorkspaceRoute());
+
+        return $request->header('X-Inertia') ? Inertia::location($target) : redirect($target);
     }
 }

@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\PaymentMethod;
 use App\Models\User;
+use App\Support\ActorAuthorization;
 use App\Support\PaymentMethodData;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -28,7 +29,7 @@ class PaymentMethodService
     {
         try {
             return DB::transaction(function () use ($actor, $input, $target, $status) {
-                $actor = User::query()->lockForUpdate()->findOrFail($actor->id);
+                $actor = ActorAuthorization::lock($actor);
                 if (! $actor->is_active || ! $actor->is_superadmin) throw new AuthorizationException;
                 $method = $target ? PaymentMethod::query()->lockForUpdate()->findOrFail($target->id) : new PaymentMethod;
                 $data = Validator::make(PaymentMethodData::normalize($input), PaymentMethodData::rules($target ? $method : null, $status))->validate();

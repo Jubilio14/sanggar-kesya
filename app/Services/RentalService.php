@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Customer;
 use App\Models\Rental;
 use App\Models\User;
+use App\Support\ActorAuthorization;
 use App\Support\RentalData;
 use App\Support\RentalAuditSnapshot;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -22,7 +23,7 @@ class RentalService
         $data = RentalData::canonical($validated);
         $hash = hash('sha256', json_encode($data, JSON_THROW_ON_ERROR));
         return DB::transaction(function () use ($actor, $validated, $data, $hash) {
-            $actor = User::query()->lockForUpdate()->findOrFail($actor->id);
+            $actor = ActorAuthorization::lock($actor);
             if (! $actor->is_active) {
                 throw new AuthorizationException;
             }

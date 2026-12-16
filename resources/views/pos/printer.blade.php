@@ -3,6 +3,9 @@
 <head>
     <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
     <script src="{{ asset('js/session-history-guard.js') }}?v=1"></script>
+    <meta name="kesya-session-context" content="{{ session(\App\Support\SessionLifecycle::KEY.'.context', '') }}">
+    <meta name="kesya-session-status" content="{{ route('session.status', [], false) }}">
+    <script src="{{ asset('js/session-lifecycle.js') }}?v=1" defer></script>
     <title>Pengaturan Printer</title>
     <style>
         * { box-sizing: border-box; } body { margin: 0; padding: 16px; font: 15px/1.5 system-ui,sans-serif; color: #171717; background: #fafafa; }

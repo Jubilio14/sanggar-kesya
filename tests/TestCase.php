@@ -7,6 +7,16 @@ use RuntimeException;
 
 abstract class TestCase extends BaseTestCase
 {
+    public function actingAs(\Illuminate\Contracts\Auth\Authenticatable $user, $guard = null)
+    {
+        parent::actingAs($user, $guard);
+        if ($user instanceof \App\Models\User) {
+            $this->withSession([\App\Support\SessionLifecycle::KEY => \App\Support\SessionLifecycle::state($user)]);
+        }
+
+        return $this;
+    }
+
     public function createApplication()
     {
         $app = parent::createApplication();
