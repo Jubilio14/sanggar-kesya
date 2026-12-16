@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3';
-import { show } from '@/routes/pos/rentals';
+import { receipt, show } from '@/routes/pos/rentals';
 import { Button } from '@/components/ui/button';
 import { rupiah, type RentalResult } from '@/lib/rentalPos';
 defineProps<{ result: RentalResult }>();
@@ -26,7 +26,8 @@ const emit = defineEmits<{ next: [] }>();
         <div class="flex justify-between gap-2 text-sm"><span>Diskon</span><span>{{ rupiah(result.discount) }}</span></div>
         <div class="flex justify-between gap-2 font-semibold"><span>Total</span><span>{{ rupiah(result.total_amount) }}</span></div>
         <p class="text-sm text-muted-foreground">Pembayaran: {{ result.payment_method_snapshot?.name ?? 'Tidak diperlukan' }}</p>
-        <p class="text-xs text-muted-foreground">Ini kondisi transaksi yang tercatat di server; nominal pada transaksi dibatalkan adalah nominal historis. Cetak nota akan tersedia pada checkpoint berikutnya.</p>
+        <p class="text-xs text-muted-foreground">Ini kondisi transaksi yang tercatat di server; nominal pada transaksi dibatalkan adalah nominal historis.</p>
+        <Button as-child class="w-full"><a :href="receipt({ rental: result.ulid }).url" target="_blank" rel="noopener noreferrer">Cetak nota / PDF</a></Button>
         <Button as-child variant="outline" class="w-full"><Link :href="show({ rental: result.ulid })">Lihat detail transaksi</Link></Button>
         <Button type="button" class="w-full" @click="emit('next')">Buat transaksi baru</Button>
     </section>

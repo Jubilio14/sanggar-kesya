@@ -1,6 +1,8 @@
 <?php
 
 use App\Http\Controllers\Admin\UserController;
+use App\Http\Controllers\Admin\ReceiptTemplateController;
+use App\Http\Controllers\Pos\RentalReceiptController;
 use App\Http\Controllers\Admin\RentalSettingController;
 use App\Http\Controllers\Admin\CustomerController;
 use App\Http\Controllers\Admin\CatalogController;
@@ -32,6 +34,8 @@ Route::middleware('auth')->group(function () {
         Route::patch('customers/{customer}/status', [CustomerController::class, 'status'])->name('customers.status');
         Route::get('rental-settings', [RentalSettingController::class, 'show'])->name('rental-settings.show');
         Route::patch('rental-settings', [RentalSettingController::class, 'update'])->name('rental-settings.update');
+        Route::get('receipt-template', [ReceiptTemplateController::class, 'show'])->name('receipt-template.show');
+        Route::patch('receipt-template', [ReceiptTemplateController::class, 'update'])->name('receipt-template.update');
         Route::get('users', [UserController::class, 'index'])->name('users.index');
         Route::post('users', [UserController::class, 'store'])->name('users.store');
         Route::get('users/{user}', [UserController::class, 'show'])->name('users.show');
@@ -51,6 +55,7 @@ Route::middleware('auth')->group(function () {
         Route::get('rentals/create', [RentalController::class, 'create'])->name('rentals.create');
         Route::post('rentals', [RentalController::class, 'store'])->middleware('throttle:30,1')->name('rentals.store');
         Route::get('rentals', [RentalManagementController::class, 'index'])->name('rentals.index');
+        Route::get('rentals/{rental}/receipt', [RentalReceiptController::class, 'show'])->name('rentals.receipt');
         Route::get('rentals/{rental}', [RentalManagementController::class, 'show'])->name('rentals.show');
         Route::patch('rentals/{rental}', [RentalManagementController::class, 'update'])->name('rentals.update');
         Route::post('rentals/{rental}/return', [RentalReturnController::class, 'store'])->name('rentals.return');

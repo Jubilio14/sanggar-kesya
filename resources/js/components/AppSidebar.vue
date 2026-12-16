@@ -7,6 +7,7 @@ import {
     Shirt,
     Contact,
     Settings,
+    Receipt,
 } from "@lucide/vue";
 import AppLogo from "@/components/AppLogo.vue";
 import NavMain from "@/components/NavMain.vue";
@@ -24,6 +25,7 @@ import { dashboard } from "@/routes/admin";
 import { index as catalogIndex } from "@/routes/admin/catalog";
 import { index as customersIndex } from "@/routes/admin/customers";
 import { index as usersIndex } from "@/routes/admin/users";
+import { show as receiptTemplate } from "@/routes/admin/receipt-template";
 import { show as rentalSettings } from "@/routes/admin/rental-settings";
 import { dashboard as posDashboard } from "@/routes/pos";
 import type { NavItem } from "@/types";
@@ -53,6 +55,11 @@ const mainNavItems: NavItem[] = [
         title: "Pengaturan Penyewaan",
         href: rentalSettings(),
         icon: Settings,
+    },
+    {
+        title: "Template Nota",
+        href: receiptTemplate(),
+        icon: Receipt,
     },
     {
         title: "Buka Kasir",

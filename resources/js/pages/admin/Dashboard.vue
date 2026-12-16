@@ -4,6 +4,7 @@ import { dashboard } from "@/routes/admin";
 import { index as catalogIndex } from "@/routes/admin/catalog";
 import { index as customersIndex } from "@/routes/admin/customers";
 import { index as usersIndex } from "@/routes/admin/users";
+import { show as receiptTemplate } from "@/routes/admin/receipt-template";
 import { show as rentalSettings } from "@/routes/admin/rental-settings";
 import { dashboard as posDashboard } from "@/routes/pos";
 
@@ -20,6 +21,7 @@ const modules = [
     "Laporan Pendapatan",
     "Manajemen Pengguna",
     "Pengaturan Penyewaan",
+    "Template Nota",
 ];
 </script>
 
@@ -71,6 +73,7 @@ const modules = [
                     class="mt-1 inline-block text-sm underline"
                     >Kelola kebijakan penyewaan</Link
                 >
+                <Link v-else-if="module === 'Template Nota'" :href="receiptTemplate()" class="mt-1 inline-block text-sm underline">Kelola template nota</Link>
                 <p v-else class="mt-1 text-sm text-muted-foreground">
                     Belum tersedia
                 </p>
