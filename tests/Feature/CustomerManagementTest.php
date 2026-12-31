@@ -91,18 +91,16 @@ test('repeated identity changes preserve separate timestamps and no op does not 
     $this->travelBack();
 });
 
-test('activation and deactivation are separate events with required reasons', function () {
+test('activation and deactivation are separate events with optional reasons', function () {
     $owner = customerOwner();
     $customer = customerFixture($owner);
-    $this->actingAs($owner)->patchJson(route('admin.customers.status', $customer), ['is_active' => false, 'reason' => ' '])
-        ->assertUnprocessable()->assertJsonValidationErrors('reason');
-    $this->patch(route('admin.customers.status', $customer), ['is_active' => false, 'reason' => 'Tidak aktif'])->assertSessionHasNoErrors();
+    $this->actingAs($owner)->patch(route('admin.customers.status', $customer), ['is_active' => false, 'reason' => ' '])->assertSessionHasNoErrors();
     expect($customer->refresh()->is_active)->toBeFalse();
     $this->patch(route('admin.customers.status', $customer), ['is_active' => true, 'reason' => 'Aktif kembali'])->assertSessionHasNoErrors();
     $logs = $customer->histories()->orderBy('id')->get();
     expect($logs)->toHaveCount(3)->and($logs[1]->action)->toBe('deactivated')
         ->and($logs[1]->before['is_active'])->toBeTrue()->and($logs[1]->after['is_active'])->toBeFalse()
-        ->and($logs[1]->reason)->toBe('Tidak aktif')->and($logs[2]->action)->toBe('activated')
+        ->and($logs[1]->reason)->toBeNull()->and($logs[2]->action)->toBe('activated')
         ->and($customer->refresh()->is_active)->toBeTrue();
 });
 

@@ -33,7 +33,58 @@ test('superadmin can search and filter accounts without exposing credentials', f
     $this->actingAs($owner)->get(route('admin.users.index', ['search' => 'Bunga', 'status' => 'active']))
         ->assertOk()->assertInertia(fn (Assert $page) => $page->component('admin/users/Index')
             ->where('users.total', 1)->where('users.data.0.ulid', $cashier->ulid)
-            ->missing('users.data.0.password')->missing('users.data.0.remember_token')->missing('users.data.0.id'));
+            ->missing('users.data.0.password')->missing('users.data.0.remember_token')->missing('users.data.0.id')
+            ->where('account', null)->where('histories', null));
+});
+
+test('account list prioritizes all superadmins before applying pagination and sorts names within each role', function () {
+    $owner = User::factory()->create(['is_superadmin' => true, 'name' => 'Zeta']);
+    $second = User::factory()->create(['is_superadmin' => true, 'name' => 'Omega', 'is_active' => false]);
+    $first = User::factory()->create(['name' => 'Alpha']);
+    User::factory()->count(10)->create(['name' => 'Beta']);
+    $this->actingAs($owner)->get(route('admin.users.index', ['per_page' => 10]))
+        ->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->where('users.data.0.ulid', $second->ulid)->where('users.data.1.ulid', $owner->ulid)
+            ->where('users.data.2.ulid', $first->ulid)->where('users.total', 13)
+            ->has('users.data', 10));
+    $this->get(route('admin.users.index', ['per_page' => 10, 'page' => 2]))
+        ->assertOk()->assertInertia(fn (Assert $page) => $page->has('users.data', 3)
+            ->where('users.data.0.is_superadmin', false));
+    $this->get(route('admin.users.index', ['status' => 'active']))
+        ->assertOk()->assertInertia(fn (Assert $page) => $page->where('users.data.0.ulid', $owner->ulid)->where('users.total', 12));
+});
+
+test('detail modal keeps list context and pagination while edits return to the selected account', function () {
+    $owner = kesyaOwner();
+    $target = app(\App\Services\UserAccountService::class)->create('Kasir Bunga', 'bunga-modal', 'password', $owner);
+    $context = ['search' => 'Bunga', 'status' => 'active', 'page' => 1, 'per_page' => 10];
+    $route = ['user' => $target, ...$context];
+    $this->actingAs($owner)->get(route('admin.users.show', $route))->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->component('admin/users/Index')
+            ->where('account.ulid', $target->ulid)->where('users.total', 1)
+            ->where('users.per_page', 10)->where('filters.search', 'Bunga')->where('histories.total', 1));
+    $this->patch(route('admin.users.update', $route), ['name' => 'Kasir Mawar', 'username' => 'mawar-modal'])
+        ->assertRedirect(route('admin.users.show', $route))->assertSessionHasNoErrors();
+    $this->get(route('admin.users.show', $route))->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->component('admin/users/Index')
+            ->where('account.name', 'Kasir Mawar')->where('users.total', 0)->where('histories.total', 2));
+    $this->get(route('admin.users.show', ['user' => $owner, ...$context]))->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->where('isSelf', true)->where('account.ulid', $owner->ulid));
+});
+
+test('modal history pages remain scoped to the selected user independently of the account list', function () {
+    $owner = kesyaOwner();
+    $accounts = app(\App\Services\UserAccountService::class);
+    $target = $accounts->create('Kasir Riwayat', 'kasir-riwayat', 'password', $owner);
+    for ($i = 1; $i <= 11; $i++) {
+        $accounts->updateIdentity($owner, $target->refresh(), 'Kasir Riwayat '.$i, 'kasir-riwayat');
+    }
+    $this->actingAs($owner)->get(route('admin.users.show', [
+        'user' => $target, 'search' => 'Riwayat', 'per_page' => 25, 'history_per_page' => 10, 'history_page' => 2,
+    ]))->assertOk()->assertInertia(fn (Assert $page) => $page->component('admin/users/Index')
+        ->where('account.ulid', $target->ulid)->where('users.total', 1)->where('users.per_page', 25)
+        ->where('histories.total', 12)->where('histories.current_page', 2)->has('histories.data', 2)
+        ->where('histories.data.1.action', 'created'));
 });
 
 test('superadmin creates a cashier with normalized username and history but no implicit elevated access', function () {
@@ -75,7 +126,7 @@ test('detail uses public ulid and includes safe history', function () {
     $owner = kesyaOwner();
     $cashier = app(\App\Services\UserAccountService::class)->create('Kasir', 'detail01', 'password', $owner);
     $this->actingAs($owner)->get(route('admin.users.show', $cashier))->assertOk()
-        ->assertInertia(fn (Assert $page) => $page->component('admin/users/Show')
+        ->assertInertia(fn (Assert $page) => $page->component('admin/users/Index')
             ->where('account.ulid', $cashier->ulid)->where('isSelf', false)
             ->where('histories.data.0.action', 'created')->where('histories.data.0.actor.username', $owner->username)
             ->missing('account.password')->missing('account.remember_token')->missing('account.id')

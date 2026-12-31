@@ -1,14 +1,19 @@
 <script setup lang="ts">
-import WorkspaceHeader from '@/components/WorkspaceHeader.vue';
+import AppShell from '@/components/AppShell.vue';
+import AppSidebar from '@/components/AppSidebar.vue';
+import AppContent from '@/components/AppContent.vue';
+import AppSidebarHeader from '@/components/AppSidebarHeader.vue';
 import { Toaster } from '@/components/ui/sonner';
+import PwaInstallDialog from '@/components/PwaInstallDialog.vue';
 </script>
-
 <template>
-    <div class="min-h-screen bg-background text-foreground">
-        <WorkspaceHeader workspace="account" />
-        <main class="mx-auto max-w-5xl p-4 sm:p-6">
-            <slot />
-        </main>
+    <AppShell variant="sidebar">
+        <AppSidebar workspace="account" />
+        <AppContent variant="sidebar" class="kesya-workspace min-w-0 overflow-x-clip">
+            <AppSidebarHeader workspace="Pengaturan Akun" />
+            <div class="mx-auto w-full max-w-5xl p-4 sm:p-6"><slot /></div>
+        </AppContent>
         <Toaster />
-    </div>
+        <PwaInstallDialog />
+    </AppShell>
 </template>

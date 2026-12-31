@@ -1,0 +1,15 @@
+# First deployment only: add to the existing proxy's conf.d directory.
+# Replace KESYA_DOMAIN; use the EXISTING shared ACME webroot mount.
+server {
+    listen 80;
+    server_name KESYA_DOMAIN;
+
+    location ^~ /.well-known/acme-challenge/ {
+        root /var/www/certbot;
+    }
+
+    # No authentication or session cookies over plain HTTP.
+    location / {
+        return 503;
+    }
+}

@@ -1,4 +1,4 @@
-import { router } from "@inertiajs/vue3";
+import { router, usePage } from "@inertiajs/vue3";
 import { onScopeDispose, watch, type Ref } from "vue";
 
 export function useAutoFilter<T extends Record<string, string>>(
@@ -6,6 +6,7 @@ export function useAutoFilter<T extends Record<string, string>>(
     filters: Ref<T>,
     delay = 300,
 ) {
+    const page = usePage();
     let timer: ReturnType<typeof setTimeout> | undefined;
     let cancel: (() => void) | undefined;
     let revision = 0;
@@ -27,7 +28,7 @@ export function useAutoFilter<T extends Record<string, string>>(
                 if (current !== revision) return;
                 router.get(
                     url,
-                    { ...filters.value },
+                    { ...filters.value, per_page: new URL(page.url, "https://local.invalid").searchParams.get("per_page") ?? 25 },
                     {
                         preserveState: true,
                         preserveScroll: true,

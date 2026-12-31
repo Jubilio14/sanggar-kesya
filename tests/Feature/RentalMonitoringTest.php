@@ -14,8 +14,9 @@ function monitoringFixture(): array
 {
     $owner = User::factory()->create(['is_superadmin' => true]);
     $cashier = User::factory()->create();
+    \App\Models\RentalSetting::query()->update(['daily_rate' => 10000]); // Test fixture only.
     $customer = app(CustomerService::class)->save($owner, ['name' => 'Putri Monitoring', 'phone' => '081234567890']);
-    $product = app(CatalogService::class)->saveProduct($owner, ['name' => 'Kebaya Monitoring', 'rental_price' => 10000, 'total_quantity' => 100, 'is_active' => true]);
+    $product = app(CatalogService::class)->saveProduct($owner, ['name' => 'Kebaya Monitoring', 'is_active' => true]);
     return compact('owner', 'cashier', 'customer', 'product');
 }
 
@@ -42,14 +43,14 @@ test('monitoring counts only active allocations and groups due dates using Jakar
     ]);
     $cancelled = monitoringRental($f, '2026-12-15', '2026-12-17');
     app(RentalManagementService::class)->cancel($f['owner'], $cancelled, [
-        'revision' => $cancelled->histories()->max('id'), 'reason' => 'Batal', 'refund_confirmed' => true, 'stock_confirmed' => true, 'payment_method' => 'cash',
+        'revision' => $cancelled->histories()->max('id'), 'reason' => 'Batal', 'no_refund_confirmed' => true, 'stock_confirmed' => true,
     ]);
     $this->actingAs($f['cashier'])->get(route('pos.monitoring.index'))->assertOk()->assertInertia(fn (Assert $p) => $p
         ->component('pos/rentals/Monitoring')->where('as_of_date', '2026-12-17')->where('stats.active', 4)->where('stats.customers', 1)
         ->where('stats.units', 10)->where('stats.overdue', 1)->where('stats.today', 1)->where('stats.tomorrow', 1)->where('stats.upcoming', 1)
         ->where('rows.total', 4)->where('rows.data.0.ulid', $overdue->ulid)->where('rows.data.0.late_days', 1)
         ->where('rows.data.3.ulid', $future->ulid)->where('rows.data.3.pickup_pending', true));
-    expect($f['product']->refresh()->rented_quantity)->toBe(10);
+    expect($f['product']->refresh()->rented_quantity)->toBe(0);
 });
 
 test('monitoring filters by each due period without changing the overall totals', function () {
@@ -70,9 +71,9 @@ test('monitoring searches historical customer and item snapshots and escapes wil
     $rental = monitoringRental($f, '2026-12-16', '2026-12-18', 2);
     app(CustomerService::class)->save($f['owner'], ['name' => 'Nama baru', 'phone' => '085555555555'], $f['customer']);
     $this->actingAs($f['cashier']);
-    foreach (['putri', '0812345', 'kebaya', $rental->ulid] as $search) {
+    foreach (['putri', '0812345', 'kebaya', $rental->ulid, $rental->receiptNumber(), strtolower($rental->receiptNumber())] as $search) {
         $this->get(route('pos.monitoring.index', compact('search')))->assertOk()->assertInertia(fn (Assert $p) => $p
-            ->where('rows.total', 1)->where('rows.data.0.ulid', $rental->ulid)->where('rows.data.0.items.0.quantity', 2));
+            ->where('rows.total', 1)->where('rows.data.0.ulid', $rental->ulid)->where('rows.data.0.receipt_number', $rental->receiptNumber())->where('rows.data.0.items.0.quantity', 2));
     }
     $this->get(route('pos.monitoring.index', ['search' => '%']))->assertOk()->assertInertia(fn (Assert $p) => $p->where('rows.total', 0));
 });
@@ -83,7 +84,7 @@ test('monitoring pagination is stable and read only', function () {
     $before = \App\Models\RentalHistory::count();
     $this->actingAs($f['cashier'])->get(route('pos.monitoring.index', ['page' => 2, 'search' => 'Putri']))->assertOk()->assertInertia(fn (Assert $p) => $p
         ->where('rows.total', 26)->where('rows.current_page', 2)->has('rows.data', 1)->where('stats.units', 26));
-    expect(\App\Models\RentalHistory::count())->toBe($before)->and($f['product']->refresh()->rented_quantity)->toBe(26);
+    expect(\App\Models\RentalHistory::count())->toBe($before)->and($f['product']->refresh()->rented_quantity)->toBe(0);
 });
 
 test('monitoring requires active authentication and validates filter inputs', function () {

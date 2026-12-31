@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { Link } from "@inertiajs/vue3";
-import { Button } from "@/components/ui/button";
-import { rupiah } from "@/lib/rentalPos";
+import PageControls from "@/components/shared/PageControls.vue";
+import ScrollRegion from "@/components/shared/ScrollRegion.vue";
+import { rupiah, paymentStatusLabel } from "@/lib/rentalPos";
 import {
     statusLabel,
     type HistoryEntry,
@@ -24,11 +24,17 @@ const labels: Record<string, string> = {
     late_fee_snapshot: "Kebijakan denda",
     late_fee_settlement: "Penyelesaian denda",
     pricing_mode: "Tarif",
-    stock_confirmed: "Ketersediaan fisik dikonfirmasi",
+    stock_confirmed: "Pemeriksaan fisik dikonfirmasi",
+    daily_rate: "Tarif harian global",
     refund_confirmed: "Refund dikonfirmasi",
     refund_amount: "Dana dikembalikan",
+    no_refund_confirmed: "Pembatalan tanpa refund dikonfirmasi",
+    retained_amount: "Pembayaran tetap diterima",
     returned_at: "Waktu pengembalian aktual",
-    paid_at: "Waktu pembayaran pertama",
+    paid_at: "Waktu lunas",
+    paid_amount: "Sudah dibayar",
+    balance_due: "Sisa pembayaran",
+    payment_status: "Status pembayaran",
     payment_delta: "Selisih pembayaran (+ masuk / − keluar)",
     payment_adjustment_method: "Metode koreksi / refund",
 };
@@ -37,6 +43,7 @@ const actions: Record<string, string> = {
     updated: "Transaksi diperbarui",
     cancelled: "Transaksi dibatalkan",
     returned: "Barang dikembalikan",
+    settled: "Pembayaran dilunasi",
 };
 function changes(h: HistoryEntry) {
     return Object.keys(labels).filter(
@@ -49,21 +56,26 @@ function display(k: string, v: unknown): string {
     if (v === null || v === undefined || v === "") return "—";
     if (
         [
+            "daily_rate",
             "subtotal",
             "discount",
             "total_amount",
             "refund_amount",
+            "retained_amount",
             "payment_delta",
+            "paid_amount",
+            "balance_due",
         ].includes(k)
     )
         return rupiah(Number(v));
+    if (k === "payment_status") return paymentStatusLabel(String(v));
     if (k === "status") return statusLabel(String(v));
     if (typeof v === "boolean") return v ? "Ya" : "Tidak";
     if (k === "items" && Array.isArray(v))
         return v
             .map(
                 (i) =>
-                    `${i.product_snapshot.name} × ${i.quantity} · ${rupiah(i.unit_price)} · total ${rupiah(i.line_total)}`,
+                    `${i.product_snapshot.name} × ${i.quantity} · ${rupiah(i.unit_price)} · total ${rupiah(i.line_total)}${i.notes ? " · " + i.notes : ""}`,
             )
             .join("\n");
     if (k === "late_fee_settlement" && typeof v === "object") {
@@ -87,7 +99,7 @@ function display(k: string, v: unknown): string {
 <template>
     <section class="space-y-3">
         <h2 class="font-semibold">Riwayat perubahan ({{ histories.total }})</h2>
-        <article
+        <ScrollRegion label="Riwayat" :reset-key="histories.current_page + ':' + histories.per_page"><div class="space-y-2"><article
             v-for="h in histories.data"
             :key="h.id"
             class="space-y-3 rounded-lg border p-4"
@@ -133,21 +145,7 @@ function display(k: string, v: unknown): string {
                     </div>
                 </div>
             </details>
-        </article>
-        <div class="flex gap-2">
-            <Button
-                v-if="histories.prev_page_url"
-                as-child
-                variant="outline"
-                size="sm"
-                ><Link :href="histories.prev_page_url">Sebelumnya</Link></Button
-            ><Button
-                v-if="histories.next_page_url"
-                as-child
-                variant="outline"
-                size="sm"
-                ><Link :href="histories.next_page_url">Berikutnya</Link></Button
-            >
-        </div>
+        </article></div></ScrollRegion>
+        <PageControls :page="histories" label="riwayat" page-key="histories_page" />
     </section>
 </template>

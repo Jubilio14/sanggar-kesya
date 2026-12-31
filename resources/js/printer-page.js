@@ -1,4 +1,4 @@
-import { BlePrinter, bluetoothSupported, loadPreferences, savePreferences, defaults } from './thermal-printer.js';
+import { BlePrinter, bluetoothSupported, loadPreferences, savePreferences, defaults } from './lib/thermal-printer.js';
 
 const byId = id => document.getElementById(id);
 const form = byId('printer-form');

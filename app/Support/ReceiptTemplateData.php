@@ -13,7 +13,7 @@ class ReceiptTemplateData
 --------------------------------
 NOTA PENYEWAAN
 No: {{ reference }}
-Status: {{ status }}
+Status pembayaran: {{ status }}
 Customer: {{ customer_name }}
 HP: {{ customer_phone }}
 Ambil: {{ pickup_date }}
@@ -25,26 +25,30 @@ Durasi: {{ days }}
 Subtotal: {{ subtotal }}
 Diskon: {{ discount }}
 Total sewa: {{ total }}
-Metode awal: {{ payment_method }}
+Metode bayar: {{ payment_method }}
+DP: {{ dp_amount }}
+Pelunasan: {{ settlement_amount }}
+Sisa pembayaran: {{ balance_due }}
 Denda dibayar: {{ late_fee }}
 Refund: {{ refunded }}
 Penerimaan bersih: {{ net }}
+{{ cash_details }}
 {{ returned_at }}
 {{ footer }}
 TEXT;
 
-    public const VARIABLES = ['store_name', 'store_address', 'store_phone', 'footer', 'reference', 'status', 'customer_name', 'customer_phone', 'pickup_date', 'due_date', 'days', 'items', 'subtotal', 'discount', 'total', 'payment_method', 'late_fee', 'refunded', 'net', 'returned_at'];
+    public const VARIABLES = ['store_name', 'store_address', 'store_phone', 'footer', 'reference', 'status', 'customer_name', 'customer_phone', 'pickup_date', 'due_date', 'days', 'items', 'subtotal', 'discount', 'total', 'payment_method', 'late_fee', 'refunded', 'net', 'returned_at', 'payment_status', 'paid_amount', 'balance_due', 'dp_amount', 'settlement_amount', 'settlement_method', 'cash_details'];
 
     public const REQUIRED = ['reference', 'status', 'customer_name', 'pickup_date', 'due_date', 'items', 'subtotal', 'discount', 'total', 'late_fee', 'refunded', 'net'];
 
     public static function defaults(): array
     {
-        return ['store_name' => 'Sanggar Kesya', 'store_address' => '', 'store_phone' => '', 'footer' => 'Terima kasih telah menyewa di Sanggar Kesya.', 'body' => self::DEFAULT_BODY, 'paper_width' => 58, 'font_size' => 11, 'alignment' => 'left', 'revision' => 1];
+        return ['store_name' => 'Sanggar Kesya', 'store_address' => '', 'store_phone' => '', 'footer' => 'Terima kasih telah menyewa di Sanggar Kesya.', 'body' => self::DEFAULT_BODY, 'paper_width' => 58, 'font_size' => 11, 'alignment' => 'left', 'layout_mode' => 'visual', 'revision' => 1];
     }
 
     public static function rules(): array
     {
-        return ['store_name' => ['required', 'string', 'max:100'], 'store_address' => ['nullable', 'string', 'max:250'], 'store_phone' => ['nullable', 'string', 'max:50'], 'footer' => ['nullable', 'string', 'max:500'], 'body' => ['required', 'string', 'max:4000'], 'paper_width' => ['required', 'integer', 'in:58,80'], 'font_size' => ['required', 'integer', 'between:9,14'], 'alignment' => ['required', 'in:left,center'], 'revision' => ['required', 'integer', 'min:1'], 'reason' => ['required', 'string', 'max:500']];
+        return ['store_name' => ['required', 'string', 'max:100'], 'store_address' => ['nullable', 'string', 'max:250'], 'store_phone' => ['nullable', 'string', 'max:50'], 'footer' => ['nullable', 'string', 'max:500'], 'body' => ['required', 'string', 'max:4000'], 'paper_width' => ['required', 'integer', 'in:58,80'], 'font_size' => ['required', 'integer', 'between:9,14'], 'alignment' => ['required', 'in:left,center'], 'layout_mode' => ['sometimes', 'required', 'in:visual,text'], 'revision' => ['required', 'integer', 'min:1'], 'reason' => ['nullable', 'string', 'max:500']];
     }
 
     /** Defense in depth for legacy or externally modified stored settings. */
@@ -70,6 +74,21 @@ TEXT;
         if ($missing = array_diff(self::REQUIRED, $tokens)) {
             throw ValidationException::withMessages(['body' => 'Variabel wajib belum ada: '.implode(', ', $missing)]);
         }
+    }
+
+    /** Saved custom templates keep their layout, with mandatory payment information added when absent. */
+    public static function withPaymentDetails(string $body): string
+    {
+        $body = preg_replace('/(?im)^Status sewa\s*:/', 'Status pembayaran:', $body);
+        foreach (['status' => 'Status pembayaran', 'dp_amount' => 'DP', 'settlement_amount' => 'Pelunasan', 'balance_due' => 'Sisa pembayaran'] as $key => $label) {
+            if (! preg_match('/\{\{\s*'.$key.'\s*\}\}/', $body) && ! ($key === 'status' && preg_match('/\{\{\s*payment_status\s*\}\}/', $body))) {
+                $body .= "\n".$label.': {{ '.$key.' }}';
+            }
+        }
+        if (! preg_match('/\{\{\s*cash_details\s*\}\}/', $body)) {
+            $body .= "\n{{ cash_details }}";
+        }
+        return $body;
     }
 
     public static function render(string $body, array $values): string

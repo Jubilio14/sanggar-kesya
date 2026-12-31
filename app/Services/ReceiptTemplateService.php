@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\ReceiptTemplate;
 use App\Models\User;
 use App\Support\ActorAuthorization;
+use App\Support\AuditReason;
 use App\Support\ReceiptTemplateData;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
@@ -15,7 +16,7 @@ class ReceiptTemplateService
 {
     public function update(User $actor, array $input): void
     {
-        $data = Validator::make($input, ReceiptTemplateData::rules())->validate();
+        $data = Validator::make(AuditReason::normalize($input), ReceiptTemplateData::rules())->validate();
         ReceiptTemplateData::validateBody($data['body']);
         DB::transaction(function () use ($actor, $data) {
             $actor = ActorAuthorization::lock($actor);
@@ -28,7 +29,7 @@ class ReceiptTemplateService
             if (! $template->isDirty()) return;
             $template->revision++;
             $template->save();
-            $template->histories()->create(['actor_id' => $actor->id, 'actor_snapshot' => $actor->only(['ulid', 'name', 'username']), 'action' => 'updated', 'before' => $before, 'after' => $template->snapshot(), 'reason' => $data['reason']]);
+            $template->histories()->create(['actor_id' => $actor->id, 'actor_snapshot' => $actor->only(['ulid', 'name', 'username']), 'action' => 'updated', 'before' => $before, 'after' => $template->snapshot(), 'reason' => ($data['reason'] ?? null)]);
         }, 3);
     }
 }

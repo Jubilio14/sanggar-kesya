@@ -18,7 +18,7 @@ function auditOwner(): User
 function auditProduct(User $owner): \App\Models\Product
 {
     return app(CatalogService::class)->saveProduct($owner, [
-        'name' => 'Baju Audit', 'rental_price' => 10000, 'total_quantity' => 6, 'is_active' => true,
+        'name' => 'Baju Audit', 'is_active' => true,
     ]);
 }
 
@@ -55,7 +55,7 @@ test('historical actor identity does not change when the actor renames their acc
         ->and($user->histories()->sole()->actor_snapshot['username'])->toBe('owner-audit')
         ->and($product->histories()->sole()->actor_snapshot['name'])->toBe('Owner Awal');
     // Even a stale actor instance must use the identity read under the database lock.
-    app(CatalogService::class)->adjustStock($owner, $product, 1, 'Tambahan');
+    app(CatalogService::class)->saveProduct($owner, ['name' => 'Baju Audit Baru', 'is_active' => true], $product);
     expect($product->histories()->latest('id')->firstOrFail()->actor_snapshot['name'])->toBe('Owner Baru');
     $this->actingAs($owner->refresh())->get(route('admin.users.show', $user))->assertOk()
         ->assertInertia(fn (Assert $page) => $page->where('histories.data.0.actor.name', 'Owner Awal')->where('histories.data.0.actor_is_historical', true));
@@ -67,18 +67,17 @@ test('repeated product changes and activation events append history without over
     $owner = auditOwner();
     $product = auditProduct($owner);
     $catalog = app(CatalogService::class);
-    $catalog->adjustStock($owner, $product, 2, 'Tambah');
-    $catalog->adjustStock($owner, $product, -1, 'Rusak');
-    $data = ['name' => $product->name, 'rental_price' => 20000, 'is_active' => false];
+    $catalog->saveProduct($owner, ['name' => 'Baju Baru', 'is_active' => true], $product);
+    $catalog->saveProduct($owner, ['name' => 'Baju Kedua', 'is_active' => true], $product);
+    $data = ['name' => $product->name, 'is_active' => false];
     $catalog->saveProduct($owner, $data, $product);
     $catalog->saveProduct($owner, $data, $product); // no-op
     $catalog->saveProduct($owner, [...$data, 'is_active' => true], $product);
     $logs = $product->histories()->orderBy('id')->get();
     expect($logs)->toHaveCount(5)
-        ->and($logs[1]->after['total_quantity'])->toBe(8)
-        ->and($logs[2]->before['total_quantity'])->toBe(8)
-        ->and($logs[2]->after['total_quantity'])->toBe(7)
-        ->and($logs[2]->reason)->toBe('Rusak')
+        ->and($logs[1]->after['name'])->toBe('Baju Baru')
+        ->and($logs[2]->before['name'])->toBe('Baju Baru')
+        ->and($logs[2]->after['name'])->toBe('Baju Kedua')
         ->and($logs[3]->after['is_active'])->toBeFalse()
         ->and($logs[4]->after['is_active'])->toBeTrue();
 });
@@ -105,17 +104,17 @@ test('history model changes and hard deletion of audited entities are rejected',
     expect($product->histories()->count())->toBe(1)->and($user->histories()->count())->toBe(1);
 });
 
-test('stock mutation rolls back when appending its history fails', function () {
+test('catalog mutation rolls back when appending its history fails', function () {
     $owner = auditOwner();
     $product = auditProduct($owner);
     Event::listen('eloquent.creating: '.ProductHistory::class, function () {
         throw new RuntimeException('Simulated audit insert failure');
     });
     try {
-        expect(fn () => app(CatalogService::class)->adjustStock($owner, $product, 2, 'Tambah'))
+        expect(fn () => app(CatalogService::class)->saveProduct($owner, ['name' => 'Gagal', 'is_active' => true], $product))
             ->toThrow(RuntimeException::class, 'Simulated audit insert failure');
     } finally {
         Event::forget('eloquent.creating: '.ProductHistory::class);
     }
-    expect($product->refresh()->total_quantity)->toBe(6)->and($product->histories()->count())->toBe(1);
+    expect($product->refresh()->name)->toBe('Baju Audit')->and($product->histories()->count())->toBe(1);
 });

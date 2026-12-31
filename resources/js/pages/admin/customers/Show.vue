@@ -1,21 +1,23 @@
 <script setup lang="ts">
 import { Head, Link, useForm } from '@inertiajs/vue3';
 import { ref } from 'vue';
+import { ArrowLeft, Pencil, UserRound, UserRoundCheck, UserRoundX } from '@lucide/vue';
+import { getInitials } from '@/composables/useInitials';
 import { toast } from 'vue-sonner';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import InputError from '@/components/InputError.vue';
 import CustomerRentalList from '@/components/customers/CustomerRentalList.vue';
-import type { Pagination, RentalSummary } from '@/lib/rentalManagement';
+import type { HistoryEntry, Pagination, RentalSummary } from '@/lib/rentalManagement';
+import CustomerHistoryDialog from '@/components/customers/CustomerHistoryDialog.vue';
 import CustomerFormDialog from '@/components/customers/CustomerFormDialog.vue';
 import { dashboard } from '@/routes/admin';
 import { index, status } from '@/routes/admin/customers';
 
-defineOptions({ layout: { breadcrumbs: [{ title: 'Admin Panel', href: dashboard() }, { title: 'Customer', href: index() }] } });
+defineOptions({ layout: { breadcrumbs: [{ title: 'Admin Panel', href: dashboard() }, { title: 'Pelanggan', href: index() }] } });
 type Customer = { ulid: string; name: string; phone: string; address: string | null; notes: string | null; is_active: boolean };
-type Entry = { id: number; action: string; before: Record<string, unknown> | null; after: Record<string, unknown> | null; reason: string | null; actor: { name: string; username: string }; created_at: string };
-const props = defineProps<{ customer: Customer; rentals: Pagination<RentalSummary>; histories: { data: Entry[]; total: number; prev_page_url: string | null; next_page_url: string | null } }>();
+const props = defineProps<{ customer: Customer; rentals: Pagination<RentalSummary>; histories: Pagination<HistoryEntry> }>();
 const editOpen = ref(false);
 const statusOpen = ref(false);
 const form = useForm({ is_active: true, reason: '' });
@@ -36,57 +38,58 @@ function submitStatus() {
         onError: () => toast.error('Status belum dapat diubah. Periksa pesan validasi.'),
     });
 }
-const labels: Record<string, string> = { name: 'Nama', phone: 'Nomor HP', address: 'Alamat', notes: 'Catatan', is_active: 'Status' };
-const actions: Record<string, string> = { created: 'Pelanggan dibuat', updated: 'Identitas diperbarui', activated: 'Pelanggan diaktifkan', deactivated: 'Pelanggan dinonaktifkan' };
-function changes(entry: Entry) {
-    return Object.keys(labels).filter((key) => JSON.stringify(entry.before?.[key] ?? null) !== JSON.stringify(entry.after?.[key] ?? null));
-}
-function display(key: string, value: unknown): string {
-    if (value === null || value === undefined || value === '') return '—';
-    return key === 'is_active' ? (value ? 'Aktif' : 'Nonaktif') : String(value);
-}
 </script>
 
 <template>
-    <Head :title="`Customer — ${customer.name}`" />
-    <main class="min-w-0 space-y-5 p-4 sm:p-6">
-        <Button as-child variant="outline"><Link :href="index()">Kembali</Link></Button>
-        <div class="flex flex-wrap items-start justify-between gap-3">
-            <div class="min-w-0">
-                <h1 class="break-words text-xl font-semibold">{{ customer.name }}</h1>
-                <p class="text-sm text-muted-foreground">{{ customer.is_active ? 'Aktif' : 'Nonaktif' }}</p>
-            </div>
-            <div class="flex flex-wrap gap-2">
-                <Button variant="outline" @click="editOpen = true">Edit identitas</Button>
-                <Button variant="outline" @click="openStatus">{{ customer.is_active ? 'Nonaktifkan' : 'Aktifkan' }}</Button>
-            </div>
-        </div>
-        <section class="grid gap-4 rounded-lg border p-4 sm:grid-cols-2">
-            <div><p class="text-sm text-muted-foreground">Nomor HP</p><p class="break-words">{{ customer.phone }}</p></div>
-            <div><p class="text-sm text-muted-foreground">Alamat</p><p class="whitespace-pre-wrap break-words">{{ customer.address || '—' }}</p></div>
-            <div class="sm:col-span-2"><p class="text-sm text-muted-foreground">Catatan</p><p class="whitespace-pre-wrap break-words">{{ customer.notes || '—' }}</p></div>
+    <Head :title="`Pelanggan — ${customer.name}`" />
+    <main class="min-w-0 space-y-5 p-4 sm:p-6 @container">
+        <Link :href="index()" class="inline-flex min-h-9 items-center gap-2 rounded-sm text-sm font-medium text-muted-foreground hover:text-primary focus-visible:ring-2 focus-visible:ring-ring">
+            <ArrowLeft class="size-4" aria-hidden="true" /> Kembali ke pelanggan
+        </Link>
+
+        <section aria-labelledby="customer-name-title" class="min-w-0 overflow-hidden rounded-xl border bg-card">
+            <header class="flex flex-wrap items-center justify-between gap-4 border-b px-4 py-5 sm:px-5">
+                <div class="flex min-w-0 flex-[1_1_14rem] items-center gap-3">
+                    <div class="grid size-14 shrink-0 place-items-center rounded-full bg-accent text-xl font-semibold text-accent-foreground" aria-hidden="true">
+                        <span v-if="getInitials(customer.name)">{{ getInitials(customer.name) }}</span>
+                        <UserRound v-else class="size-6" />
+                    </div>
+                    <div class="min-w-0">
+                        <h1 id="customer-name-title" class="text-xl font-semibold [overflow-wrap:anywhere]">{{ customer.name }}</h1>
+                        <span class="mt-1.5 inline-flex items-center gap-1.5 text-sm font-medium"
+                            :class="customer.is_active ? 'text-green-700 dark:text-green-400' : 'text-muted-foreground'">
+                            <span class="size-2 shrink-0 rounded-full bg-current" aria-hidden="true" />
+                            {{ customer.is_active ? 'Aktif' : 'Nonaktif' }}
+                        </span>
+                    </div>
+                </div>
+                <div class="flex min-w-0 flex-wrap items-center gap-2">
+                    <CustomerHistoryDialog :histories="histories" />
+                    <Button type="button" @click="editOpen = true"><Pencil class="size-4" aria-hidden="true" /> Edit identitas</Button>
+                    <Button type="button" variant="outline" :class="customer.is_active ? 'text-destructive' : 'text-primary'" @click="openStatus">
+                        <UserRoundX v-if="customer.is_active" class="size-4" aria-hidden="true" />
+                        <UserRoundCheck v-else class="size-4" aria-hidden="true" />
+                        {{ customer.is_active ? 'Nonaktifkan' : 'Aktifkan' }}
+                    </Button>
+                </div>
+            </header>
+            <dl class="grid gap-5 px-4 py-5 sm:px-5 @min-[38rem]:grid-cols-[minmax(0,0.8fr)_minmax(0,1fr)] @min-[54rem]:grid-cols-[minmax(0,0.75fr)_minmax(0,1fr)_minmax(0,1.25fr)]">
+                <div class="min-w-0">
+                    <dt class="text-xs font-medium text-muted-foreground">Nomor HP</dt>
+                    <dd class="mt-1.5 font-medium tabular-nums [overflow-wrap:anywhere]">{{ customer.phone }}</dd>
+                </div>
+                <div class="min-w-0">
+                    <dt class="text-xs font-medium text-muted-foreground">Alamat</dt>
+                    <dd class="mt-1.5 text-sm whitespace-pre-wrap [overflow-wrap:anywhere]">{{ customer.address || '—' }}</dd>
+                </div>
+                <div class="min-w-0 @min-[38rem]:col-span-2 @min-[54rem]:col-span-1">
+                    <dt class="text-xs font-medium text-muted-foreground">Catatan</dt>
+                    <dd class="mt-1.5 text-sm whitespace-pre-wrap [overflow-wrap:anywhere]">{{ customer.notes || '—' }}</dd>
+                </div>
+            </dl>
         </section>
+
         <CustomerRentalList :rentals="rentals" />
-        <section class="space-y-3">
-            <h2 class="font-semibold">Riwayat perubahan ({{ histories.total }})</h2>
-            <article v-for="entry in histories.data" :key="entry.id" class="space-y-3 rounded-lg border p-4">
-                <div>
-                    <h3 class="font-medium">{{ actions[entry.action] ?? entry.action }}</h3>
-                    <p class="break-words text-sm text-muted-foreground">{{ entry.actor.name }} (@{{ entry.actor.username }}) · {{ new Date(entry.created_at).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' }) }}</p>
-                </div>
-                <p v-if="entry.reason" class="break-words text-sm">Alasan: {{ entry.reason }}</p>
-                <div v-for="key in changes(entry)" :key="key" class="grid gap-2 border-t pt-2 text-sm sm:grid-cols-3">
-                    <strong>{{ labels[key] }}</strong>
-                    <div class="min-w-0 break-words whitespace-pre-wrap"><p class="text-xs text-muted-foreground">Sebelum</p>{{ display(key, entry.before?.[key]) }}</div>
-                    <div class="min-w-0 break-words whitespace-pre-wrap"><p class="text-xs text-muted-foreground">Sesudah</p>{{ display(key, entry.after?.[key]) }}</div>
-                </div>
-            </article>
-            <p v-if="!histories.data.length" class="rounded border p-4 text-sm text-muted-foreground">Belum ada riwayat.</p>
-            <div class="flex flex-wrap gap-2">
-                <Button v-if="histories.prev_page_url" as-child variant="outline"><Link :href="histories.prev_page_url">Sebelumnya</Link></Button>
-                <Button v-if="histories.next_page_url" as-child variant="outline"><Link :href="histories.next_page_url">Berikutnya</Link></Button>
-            </div>
-        </section>
     </main>
     <CustomerFormDialog v-model:open="editOpen" :customer="customer" />
     <Dialog :open="statusOpen" @update:open="closeStatus">
@@ -97,8 +100,8 @@ function display(key: string, value: unknown): string {
             </DialogHeader>
             <form class="space-y-4" @submit.prevent="submitStatus">
                 <div class="grid gap-2">
-                    <Label for="customer-status-reason" required>Alasan</Label>
-                    <textarea id="customer-status-reason" v-model="form.reason" required maxlength="500" rows="3" class="w-full rounded-md border bg-background p-2 text-sm" />
+                    <Label for="customer-status-reason">Catatan (opsional)</Label>
+                    <textarea id="customer-status-reason" v-model="form.reason" maxlength="500" rows="3" class="w-full rounded-md border bg-background p-2 text-sm" />
                     <InputError :message="form.errors.reason" />
                     <InputError :message="form.errors.is_active" />
                 </div>

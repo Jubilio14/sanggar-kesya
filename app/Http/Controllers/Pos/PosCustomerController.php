@@ -13,7 +13,7 @@ class PosCustomerController extends Controller
 {
     public function index(PosSearchRequest $request, CustomerQueryService $queries): JsonResponse
     {
-        return response()->json(['data' => $queries->posListing(trim($request->validated('search') ?? ''))])->header('Cache-Control', 'no-store');
+        return response()->json(['data' => $queries->posListing(trim($request->validated('search') ?? ''), $request->boolean('paginate'))])->header('Cache-Control', 'no-store');
     }
 
     public function store(PosCustomerRequest $request, CustomerService $service, CustomerQueryService $queries): JsonResponse

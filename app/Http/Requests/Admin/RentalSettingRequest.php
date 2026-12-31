@@ -14,11 +14,6 @@ class RentalSettingRequest extends FormRequest
 
     public function rules(): array
     {
-        return RentalSettingData::rules();
-    }
-
-    protected function prepareForValidation(): void
-    {
-        $this->merge(RentalSettingData::normalize($this->only(['reason'])));
+        return RentalSettingData::dailyRateRules();
     }
 }

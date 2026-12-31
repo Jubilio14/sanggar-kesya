@@ -1,0 +1,25 @@
+/* Shared by the Superadmin preview and the browser/PDF print page. */
+.kesya-receipt { box-sizing: border-box; background: #fff; color: #111; font-family: Arial, Helvetica, sans-serif; line-height: 1.38; padding: 3mm; max-width: 100%; overflow-wrap: anywhere; }
+.kesya-receipt *, .kesya-receipt *::before, .kesya-receipt *::after { box-sizing: border-box; }
+.kesya-receipt p, .kesya-receipt h2, .kesya-receipt h3 { margin: 0; }
+.kesya-receipt .receipt-brand { text-align: center; }
+.kesya-receipt .receipt-logo { display: block; width: 15mm; height: 15mm; object-fit: contain; margin: 0 auto 2mm; filter: grayscale(1); }
+.kesya-receipt .receipt-name { font-size: 1.5em; font-weight: 800; line-height: 1.15; margin-bottom: 1mm; }
+.kesya-receipt .receipt-contact { font-size: .96em; white-space: pre-wrap; }
+.kesya-receipt .receipt-title { margin: 2.1mm 0 0; font-weight: 700; font-size: 1.02em; letter-spacing: .06em; text-align: center; }
+.kesya-receipt .receipt-section { border-top: 1px dashed #333; margin-top: 2.8mm; padding-top: 2.4mm; }
+.kesya-receipt .receipt-pair { display: flex; align-items: baseline; justify-content: space-between; gap: .7em; margin: .35em 0; font-variant-numeric: tabular-nums; }
+.kesya-receipt .receipt-pair > :first-child { min-width: 0; flex: 1 1 auto; }
+.kesya-receipt .receipt-pair > :last-child { flex: 0 1 auto; min-width: 0; max-width: 66%; text-align: right; white-space: pre-wrap; overflow-wrap: anywhere; }
+.kesya-receipt .receipt-details .receipt-pair { align-items: flex-start; }
+.kesya-receipt .receipt-item { margin: 0 0 2mm; break-inside: avoid; }
+.kesya-receipt .receipt-item:last-child { margin-bottom: 0; }
+.kesya-receipt .receipt-item-name { font-size: 1.06em; font-weight: 700; }
+.kesya-receipt .receipt-note { padding-left: .8em; font-size: .93em; white-space: pre-wrap; }
+.kesya-receipt .receipt-item .receipt-pair { padding-left: .8em; align-items: flex-start; }
+.kesya-receipt .receipt-item .receipt-pair > :last-child { font-weight: 600; }
+.kesya-receipt .receipt-total { font-weight: 800; font-size: 1.15em; margin: 1.2mm 0; }
+.kesya-receipt .receipt-footer { text-align: center; margin-top: 3mm; white-space: pre-wrap; }
+.kesya-receipt .receipt-legacy { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; font-family: monospace; }
+.kesya-receipt .receipt-cancelled { border: 2px solid; padding: 1.5mm; text-align: center; font-weight: bold; margin-top: 2mm; }
+@media print { .kesya-receipt { box-shadow: none !important; } }

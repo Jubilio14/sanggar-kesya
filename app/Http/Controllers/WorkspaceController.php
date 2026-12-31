@@ -21,6 +21,6 @@ class WorkspaceController extends Controller
 
     public function pos(): Response
     {
-        return Inertia::render('pos/Dashboard');
+        return Inertia::render('pos/Dashboard', ['today' => now('Asia/Jakarta')->toDateString()]);
     }
 }

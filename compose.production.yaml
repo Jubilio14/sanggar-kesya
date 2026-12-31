@@ -1,0 +1,88 @@
+name: sanggar-kesya
+
+services:
+  kesya-web:
+    build:
+      context: .
+      target: production
+    restart: unless-stopped
+    environment:
+      APP_NAME: "Sanggar Kesya"
+      APP_ENV: production
+      APP_DEBUG: "false"
+      APP_URL: ${APP_URL:?Set APP_URL in .env.production}
+      APP_KEY: ${APP_KEY:?Set APP_KEY in .env.production}
+      APP_LOCALE: en
+      APP_FALLBACK_LOCALE: en
+      LOG_CHANNEL: stderr
+      LOG_LEVEL: warning
+      DB_CONNECTION: mysql
+      DB_DATABASE: ${DB_DATABASE:?Set DB_DATABASE}
+      DB_USERNAME: ${DB_USERNAME:?Set DB_USERNAME}
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD}
+      SESSION_DRIVER: database
+      SESSION_LIFETIME: "120"
+      SESSION_SECURE_COOKIE: "true"
+      CACHE_STORE: database
+      QUEUE_CONNECTION: sync
+      BROADCAST_CONNECTION: log
+      FILESYSTEM_DISK: local
+      MAIL_MAILER: log
+      DB_HOST: db
+      DB_PORT: "3306"
+      KESYA_TRUSTED_PROXIES: ${KESYA_TRUSTED_PROXIES:?Set edge subnet in .env.production}
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - images:/var/www/html/storage/app/private
+    networks:
+      private:
+      edge:
+        aliases:
+          - kesya-web
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "--max-time", "5", "http://127.0.0.1/up"]
+      interval: 30s
+      timeout: 7s
+      retries: 3
+      start_period: 30s
+    logging:
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  db:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: ${DB_DATABASE:?Set DB_DATABASE}
+      MYSQL_USER: ${DB_USERNAME:?Set DB_USERNAME}
+      MYSQL_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?Set DB_ROOT_PASSWORD}
+    command: ["--innodb-buffer-pool-size=128M", "--max-connections=30"]
+    volumes:
+      - database:/var/lib/mysql
+    networks:
+      - private
+    healthcheck:
+      test: ["CMD-SHELL", "mysql --user=\"$$MYSQL_USER\" --password=\"$$MYSQL_PASSWORD\" --database=\"$$MYSQL_DATABASE\" --execute='SELECT 1' >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 40s
+    logging:
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  private:
+    internal: true
+  edge:
+    external: true
+    name: kesya-edge
+
+volumes:
+  database:
+  images:

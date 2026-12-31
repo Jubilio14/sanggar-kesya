@@ -1,14 +1,17 @@
 <script setup lang="ts">
+import type { PageMeta } from "@/lib/pagination";
+import PageControls from "@/components/shared/PageControls.vue";
+import ScrollRegion from "@/components/shared/ScrollRegion.vue";
 import { Head, Link } from "@inertiajs/vue3";
 import { Button } from "@/components/ui/button";
 import { dashboard } from "@/routes/admin";
 import { index } from "@/routes/admin/catalog";
-import { show as rentalShow } from "@/routes/pos/rentals";
+import { ADMIN_RENTALS_PATH, rentalDetailUrl } from "@/lib/rentalManagement";
 defineOptions({
     layout: {
         breadcrumbs: [
             { title: "Admin Panel", href: dashboard() },
-            { title: "Barang & Stok", href: index() },
+            { title: "Master Barang", href: index() },
         ],
     },
 });
@@ -26,7 +29,7 @@ type Entry = {
 };
 defineProps<{
     item: { name: string; ulid: string };
-    histories: {
+    histories: PageMeta & {
         data: Entry[];
         total: number;
         prev_page_url: string | null;
@@ -36,14 +39,19 @@ defineProps<{
 const labels: Record<string, string> = {
     name: "Nama",
     is_active: "Status",
-    rental_price: "Harga sewa per hari",
+    rental_price: "Harga sewa per hari (lama)",
+    daily_rate_override: "Tarif khusus per hari",
+    image_version: "Foto barang",
     total_quantity: "Total stok",
     rented_quantity: "Disewa",
 };
 function display(key: string, value: unknown): string {
-    if (value === undefined || value === null) return "—";
+    if (value === undefined) return "—";
+    if (key === "daily_rate_override" && value === null) return "Tarif default";
+    if (key === "image_version") return value ? "Foto (" + String(value).slice(0, 8) + ")" : "Tanpa foto";
+    if (value === null) return "—";
     if (key === "is_active") return value ? "Aktif" : "Nonaktif";
-    if (key === "rental_price")
+    if (key === "rental_price" || key === "daily_rate_override")
         return new Intl.NumberFormat("id-ID", {
             style: "currency",
             currency: "IDR",
@@ -54,6 +62,7 @@ function display(key: string, value: unknown): string {
 function changed(entry: Entry) {
     return Object.keys(labels).filter(
         (k) =>
+            (entry.after?.[k] !== undefined || entry.before?.[k] !== undefined) &&
             JSON.stringify(entry.before?.[k]) !==
             JSON.stringify(entry.after?.[k]),
     );
@@ -71,7 +80,7 @@ function changed(entry: Entry) {
                 Riwayat perubahan · {{ histories.total }} catatan
             </p>
         </div>
-        <section
+        <ScrollRegion label="Riwayat" :reset-key="histories.current_page + ':' + histories.per_page"><div class="space-y-2"><section
             v-for="entry in histories.data"
             :key="entry.id"
             class="space-y-3 rounded-md border p-4"
@@ -103,7 +112,7 @@ function changed(entry: Entry) {
             </div>
             <p v-if="entry.rental_ulid" class="text-sm">
                 Transaksi terkait:
-                <Link :href="rentalShow({ rental: entry.rental_ulid })" class="break-all font-medium underline underline-offset-4">#{{ entry.rental_ulid }}</Link>
+                <Link :href="rentalDetailUrl(ADMIN_RENTALS_PATH, entry.rental_ulid, 'detail')" class="break-all font-medium underline underline-offset-4">#{{ entry.rental_ulid }}</Link>
             </p>
             <p v-if="entry.reason" class="break-words text-sm">
                 Alasan: {{ entry.reason }}
@@ -121,19 +130,13 @@ function changed(entry: Entry) {
                     display(key, entry.after?.[key])
                 }}</span>
             </div>
-        </section>
+        </section></div></ScrollRegion>
         <p
             v-if="!histories.data.length"
             class="rounded border p-4 text-sm text-muted-foreground"
         >
             Belum ada riwayat.
         </p>
-        <div class="flex flex-wrap gap-2">
-            <Button v-if="histories.prev_page_url" as-child variant="outline"
-                ><Link :href="histories.prev_page_url">Sebelumnya</Link></Button
-            ><Button v-if="histories.next_page_url" as-child variant="outline"
-                ><Link :href="histories.next_page_url">Berikutnya</Link></Button
-            >
-        </div>
+        <PageControls :page="histories" label="riwayat" />
     </main>
 </template>

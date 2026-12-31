@@ -2,8 +2,10 @@
 
 namespace App\Services;
 
+use App\Support\PageSize;
 use App\Models\ReceiptTemplate;
 use App\Models\Rental;
+use App\Support\ReceiptPresentation;
 use App\Support\ReceiptTemplateData;
 use Illuminate\Support\Facades\DB;
 
@@ -12,36 +14,79 @@ class ReceiptQueryService
     public function settings(): array
     {
         $template = ReceiptTemplate::query()->findOrFail(1);
-        return ['settings' => $template->snapshot(), 'variables' => ReceiptTemplateData::VARIABLES, 'requiredVariables' => ReceiptTemplateData::REQUIRED, 'defaults' => ReceiptTemplateData::defaults(), 'sample' => $this->sample(), 'histories' => $template->histories()->latest('id')->paginate(10)->through(fn ($h) => $h->only(['id', 'action', 'actor_snapshot', 'before', 'after', 'reason', 'created_at']))];
+        $sample = $this->sample();
+        return ['settings' => $template->snapshot(), 'variables' => ReceiptTemplateData::VARIABLES, 'requiredVariables' => ReceiptTemplateData::REQUIRED, 'defaults' => ReceiptTemplateData::defaults(), ...$sample, 'histories' => $template->histories()->latest('id')->paginate(PageSize::resolve(10))->withQueryString()->through(fn ($h) => $h->only(['id', 'action', 'actor_snapshot', 'before', 'after', 'reason', 'created_at']))];
     }
 
     public function receipt(Rental $rental, ?int $width = null): array
     {
         return DB::transaction(function () use ($rental, $width) {
             $rental = Rental::query()->sharedLock()->findOrFail($rental->id);
-            $rental->load('items');
+            $rental->load(['items' => fn ($query) => $query->orderBy('id')]);
             $template = ReceiptTemplate::query()->findOrFail(1)->snapshot();
-            $money = fn ($amount) => 'Rp'.number_format((int) $amount, 0, ',', '.');
+            $money = fn ($amount) => ReceiptPresentation::money((int) $amount);
+            $lateFee = (int) $rental->payments()->where('kind', 'late_fee')->sum('amount');
+            $refund = -(int) $rental->payments()->where('amount', '<', 0)->sum('amount');
+            $state = $rental->paymentState();
+            $status = match ($state['payment_status']) { 'paid' => 'LUNAS', 'partial' => 'DP', 'unpaid' => 'BELUM LUNAS', default => 'DIBATALKAN' };
+            $deposit = (int) $rental->payments()->where('kind', 'deposit')->sum('amount');
+            $settlement = $rental->payments()->where('kind', 'settlement')->first();
+            $cashRows = $rental->payments()->whereNotNull('cash_tendered')->orderBy('id')->get()->flatMap(function ($payment) use ($money) {
+                $suffix = match ($payment->kind) { 'deposit' => ' (DP)', 'settlement' => ' (pelunasan)', default => '' };
+                return [
+                    ['label' => 'Uang diberikan'.$suffix, 'value' => $money($payment->cash_tendered)],
+                    ['label' => 'Kembalian'.$suffix, 'value' => $money($payment->cashChange())],
+                ];
+            })->all();
+            $items = $rental->items->map(fn ($item) => [
+                'name' => $item->product_snapshot['name'], 'notes' => $item->notes,
+                'calculation' => $item->quantity.' × '.$money($item->unit_price).($rental->pricing_mode === 'daily' ? '/hari × '.$rental->billable_days.' hari' : '/sewa'),
+                'amount' => $money($item->line_total),
+            ])->values()->all();
             $values = [
-                'reference' => $rental->ulid,
-                'status' => match ($rental->status) { 'cancelled' => 'DIBATALKAN', 'completed' => 'SELESAI', default => 'AKTIF' },
-                'customer_name' => $rental->customer_snapshot['name'], 'customer_phone' => $rental->customer_snapshot['phone'],
+                'reference' => $rental->receiptNumber(),
+                'created_at' => $rental->created_at->copy()->timezone('Asia/Jakarta')->format('d/m/Y H:i').' WIB',
+                'status' => $status, 'payment_status' => $status,
+                'paid_amount' => $money($state['paid_amount']), 'balance_due' => $money($state['balance_due']),
+                'dp_amount' => $money($deposit), 'settlement_amount' => $money($settlement?->amount ?? 0),
+                'settlement_method' => $settlement?->payment_method_snapshot['name'] ?? '',
+                'cash_details' => implode("\n", array_map(fn ($row) => $row['label'].': '.$row['value'], $cashRows)),
+                'customer_name' => $rental->customer_snapshot['name'], 'customer_phone' => $rental->customer_snapshot['phone'] ?? '',
                 'pickup_date' => $rental->pickup_date->format('d/m/Y'), 'due_date' => $rental->due_date->format('d/m/Y'),
                 'days' => $rental->billable_days.' hari',
-                'items' => $rental->items->map(fn ($item) => $item->product_snapshot['name'].' × '.$item->quantity."\n".$money($item->unit_price).($rental->pricing_mode === 'daily' ? '/hari × '.$rental->billable_days.' hari' : '/sewa').' = '.$money($item->line_total))->implode("\n"),
+                'items' => $rental->items->map(fn ($item) => $item->product_snapshot['name'].' × '.$item->quantity.($item->notes ? "\nCatatan: ".$item->notes : '')."\n".$money($item->unit_price).($rental->pricing_mode === 'daily' ? '/hari × '.$rental->billable_days.' hari' : '/sewa').' = '.$money($item->line_total))->implode("\n"),
                 'subtotal' => $money($rental->subtotal), 'discount' => $money($rental->discount), 'total' => $money($rental->total_amount),
-                'payment_method' => $rental->payment_method_snapshot['name'] ?? 'Tidak diperlukan',
-                'late_fee' => $money($rental->payments()->where('kind', 'late_fee')->sum('amount')),
-                'refunded' => $money(-$rental->payments()->where('amount', '<', 0)->sum('amount')),
-                'net' => $money($rental->payments()->sum('amount')),
+                'payment_method' => $rental->payment_method_snapshot['name'] ?? ($state['balance_due'] > 0 ? 'Belum ada' : 'Tidak diperlukan'),
+                'late_fee' => $money($lateFee), 'refunded' => $money($refund), 'net' => $money($rental->payments()->sum('amount')),
                 'returned_at' => $rental->returned_at ? 'Dikembalikan: '.$rental->returned_at->copy()->timezone('Asia/Jakarta')->format('d/m/Y H:i').' WIB' : '',
             ];
-            return ['text' => ReceiptTemplateData::render($template['body'], [...$template, ...$values]), ...ReceiptTemplateData::printStyle($template, $width), 'revision' => $template['revision'], 'reference' => $rental->ulid, 'cancelled' => $rental->status === 'cancelled'];
+            $visual = ReceiptPresentation::build($values, $items, (int) $rental->items->sum('quantity'), $rental->discount, $lateFee, $refund, $cashRows);
+            $isVisual = $template['layout_mode'] === 'visual';
+            return [
+                'text' => $isVisual ? ReceiptPresentation::text($template, $visual) : ReceiptTemplateData::render(ReceiptTemplateData::withPaymentDetails($template['body']), [...$template, ...$values]),
+                'visual' => $isVisual ? $visual : null, 'template' => $template,
+                ...ReceiptTemplateData::printStyle($template, $width), 'revision' => $template['revision'], 'reference' => $rental->ulid, 'receipt_number' => $rental->receiptNumber(), 'cancelled' => $rental->status === 'cancelled',
+            ];
         });
     }
 
     private function sample(): array
     {
-        return ['reference' => '01CONTOHNOTA', 'status' => 'AKTIF', 'customer_name' => 'Pelanggan Contoh', 'customer_phone' => '081234567890', 'pickup_date' => '16/12/2026', 'due_date' => '18/12/2026', 'days' => '2 hari', 'items' => "Kebaya × 2\nRp50.000/hari × 2 hari = Rp200.000", 'subtotal' => 'Rp200.000', 'discount' => 'Rp20.000', 'total' => 'Rp180.000', 'payment_method' => 'Tunai', 'late_fee' => 'Rp0', 'refunded' => 'Rp0', 'net' => 'Rp180.000', 'returned_at' => ''];
+        $sample = [
+            'reference' => 'SK-000001', 'created_at' => '30/12/2026 14:30 WIB', 'status' => 'DP', 'payment_status' => 'DP', 'paid_amount' => 'Rp40.000', 'balance_due' => 'Rp70.000', 'dp_amount' => 'Rp40.000', 'settlement_amount' => 'Rp0', 'settlement_method' => '',
+            'cash_details' => "Uang diberikan (DP): Rp50.000\nKembalian (DP): Rp10.000", 'customer_name' => 'Pelanggan Contoh', 'customer_phone' => '081234567890',
+            'pickup_date' => '30/12/2026', 'due_date' => '01/01/2027', 'days' => '2 hari',
+            'items' => "Kebaya Premium × 1\nCatatan: Maroon, ukuran L\nRp40.000/hari × 2 hari = Rp80.000\nJarid × 1\nRp20.000/hari × 2 hari = Rp40.000",
+            'subtotal' => 'Rp120.000', 'discount' => 'Rp10.000', 'total' => 'Rp110.000',
+            'payment_method' => 'Tunai', 'late_fee' => 'Rp0', 'refunded' => 'Rp0', 'net' => 'Rp40.000', 'returned_at' => '',
+        ];
+        $sampleVisual = ReceiptPresentation::build($sample, [
+            ['name' => 'Kebaya Premium', 'notes' => 'Maroon, ukuran L', 'calculation' => '1 × Rp40.000/hari × 2 hari', 'amount' => 'Rp80.000'],
+            ['name' => 'Jarid', 'notes' => null, 'calculation' => '1 × Rp20.000/hari × 2 hari', 'amount' => 'Rp40.000'],
+        ], 2, 10000, 0, 0, [
+            ['label' => 'Uang diberikan (DP)', 'value' => 'Rp50.000'],
+            ['label' => 'Kembalian (DP)', 'value' => 'Rp10.000'],
+        ]);
+        return compact('sample', 'sampleVisual');
     }
 }

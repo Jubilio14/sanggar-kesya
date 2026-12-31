@@ -12,7 +12,6 @@ use App\Models\User;
 use App\Services\CatalogService;
 use App\Services\CustomerService;
 use App\Services\RentalService;
-use App\Services\RentalStockService;
 use App\Support\RentalAuditSnapshot;
 use App\Support\RentalData;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -26,8 +25,9 @@ function rentalFoundationFixture(): array
 {
     $owner = User::factory()->create(['is_superadmin' => true]);
     $cashier = User::factory()->create(['name' => 'Kasir Awal']);
+    \App\Models\RentalSetting::query()->update(['daily_rate' => 50000]); // Test fixture only.
     $customer = app(CustomerService::class)->save($owner, ['name' => 'Putri', 'phone' => '081234567890']);
-    $product = app(CatalogService::class)->saveProduct($owner, ['name' => 'Kebaya', 'rental_price' => 50000, 'total_quantity' => 5, 'is_active' => true]);
+    $product = app(CatalogService::class)->saveProduct($owner, ['name' => 'Kebaya', 'is_active' => true]);
     return compact('owner', 'cashier', 'customer', 'product');
 }
 
@@ -69,13 +69,13 @@ test('POS lookup endpoints require active authentication', function () {
     $this->actingAs(User::factory()->create(['is_active' => false]))->getJson(route('pos.customers.index'))->assertUnauthorized();
 });
 
-test('default payment methods have system creation history and product lookup excludes unavailable items', function () {
+test('default payment methods have system creation history and product lookup excludes inactive types, not empty stock', function () {
     $f = rentalFoundationFixture();
     $catalog = app(CatalogService::class);
-    $catalog->saveProduct($f['owner'], ['name' => 'Kosong', 'rental_price' => 10000, 'total_quantity' => 0, 'is_active' => true]);
-    $catalog->saveProduct($f['owner'], ['name' => 'Nonaktif', 'rental_price' => 10000, 'total_quantity' => 3, 'is_active' => false]);
-    $this->actingAs($f['cashier'])->getJson(route('pos.products.index'))->assertOk()->assertJsonCount(1, 'data')
-        ->assertJsonPath('data.0.available_quantity', 5)->assertJsonMissingPath('data.0.id');
+    $catalog->saveProduct($f['owner'], ['name' => 'Kosong', 'is_active' => true]);
+    $catalog->saveProduct($f['owner'], ['name' => 'Nonaktif', 'is_active' => false]);
+    $this->actingAs($f['cashier'])->getJson(route('pos.products.index'))->assertOk()->assertJsonCount(2, 'data')
+        ->assertJsonMissingPath('data.0.available_quantity')->assertJsonMissingPath('data.0.id');
     $this->getJson(route('pos.payment-methods.index'))->assertOk()->assertJsonCount(3, 'data');
     expect(PaymentMethod::count())->toBe(3);
     $history = PaymentMethod::where('code', 'cash')->sole()->histories()->sole();
@@ -83,19 +83,18 @@ test('default payment methods have system creation history and product lookup ex
     expect(fn () => $history->delete())->toThrow(LogicException::class);
 });
 
-test('rental creation calculates daily price and atomically records stock and transaction history', function () {
+test('rental creation calculates daily price and atomically records transaction history without changing stock', function () {
     $f = rentalFoundationFixture();
     $this->actingAs($f['cashier'])->postJson(route('pos.rentals.store'), rentalFoundationPayload($f))
         ->assertCreated()->assertJsonPath('data.subtotal', 200000)->assertJsonPath('data.billable_days', 2)->assertJsonPath('data.pricing_mode', 'daily')
         ->assertJsonPath('data.total_amount', 200000)->assertJsonMissingPath('data.id')->assertJsonMissingPath('data.request_hash');
     $rental = Rental::sole();
-    expect($f['product']->refresh()->rented_quantity)->toBe(2)->and($f['product']->available_quantity)->toBe(3);
+    expect($f['product']->refresh()->rented_quantity)->toBe(0)->and($f['product']->available_quantity)->toBe(0);
     expect($rental->items()->sole()->unit_price)->toBe(50000)->and($rental->paid_at)->not->toBeNull();
     $entry = $rental->histories()->sole();
     expect($entry->action)->toBe('created')->and($entry->before)->toBeNull()->and($entry->after['items'][0]['unit_price'])->toBe(50000)
         ->and($entry->after['pricing_mode'])->toBe('daily')->and($entry->after['billable_days'])->toBe(2)->and($entry->after['subtotal'])->toBe(200000);
-    $stock = $f['product']->histories()->latest('id')->first();
-    expect($stock->rental_id)->toBe($rental->id)->and($stock->before['rented_quantity'])->toBe(0)->and($stock->after['rented_quantity'])->toBe(2);
+    expect($f['product']->histories()->count())->toBe(1);
 });
 
 test('daily rental and sponsor discount are computed on server and same day is one day', function () {
@@ -107,23 +106,22 @@ test('daily rental and sponsor discount are computed on server and same day is o
     expect($sameDay->billable_days)->toBe(1)->and($sameDay->total_amount)->toBe(100000);
 });
 
-test('duplicate submission returns same rental without double allocating stock and rejects changed payload', function () {
+test('duplicate submission returns same rental without duplicating rental and rejects changed payload', function () {
     $f = rentalFoundationFixture();
     $payload = rentalFoundationPayload($f);
     $this->actingAs($f['cashier'])->postJson(route('pos.rentals.store'), $payload)->assertCreated();
     $rental = Rental::sole();
     $this->postJson(route('pos.rentals.store'), $payload)->assertOk()->assertJsonPath('data.ulid', $rental->ulid);
     $this->postJson(route('pos.rentals.store'), [...$payload, 'notes' => 'Different'])->assertUnprocessable()->assertJsonValidationErrors('request_id');
-    expect(Rental::count())->toBe(1)->and($f['product']->refresh()->rented_quantity)->toBe(2)->and($rental->histories()->count())->toBe(1);
+    expect(Rental::count())->toBe(1)->and($f['product']->refresh()->rented_quantity)->toBe(0)->and($rental->histories()->count())->toBe(1);
 });
 
-test('server rejects client prices duplicate lines invalid dates and invalid discounts', function () {
+test('server rejects client prices invalid dates and invalid discounts', function () {
     $f = rentalFoundationFixture();
     $this->actingAs($f['cashier']);
     $base = rentalFoundationPayload($f);
     $this->postJson(route('pos.rentals.store'), [...$base, 'total_amount' => 1])->assertUnprocessable()->assertJsonValidationErrors('total_amount');
     $this->postJson(route('pos.rentals.store'), [...$base, 'items' => [[...$base['items'][0], 'unit_price' => 1]]])->assertUnprocessable()->assertJsonValidationErrors('items.0');
-    $this->postJson(route('pos.rentals.store'), [...$base, 'items' => [$base['items'][0], $base['items'][0]]])->assertUnprocessable();
     $this->postJson(route('pos.rentals.store'), [...$base, 'due_date' => '2026-12-15'])->assertUnprocessable()->assertJsonValidationErrors('due_date');
     $this->postJson(route('pos.rentals.store'), [...$base, 'due_date' => '2028-12-16'])->assertUnprocessable()->assertJsonValidationErrors('due_date');
     $this->postJson(route('pos.rentals.store'), [...$base, 'discount' => 200001])->assertUnprocessable()->assertJsonValidationErrors('discount');
@@ -133,12 +131,12 @@ test('server rejects client prices duplicate lines invalid dates and invalid dis
     expect(Rental::count())->toBe(0)->and($f['product']->refresh()->rented_quantity)->toBe(0);
 });
 
-test('rental service rejects overselling after earlier allocation', function () {
+test('rental service allows any valid quantity independent of legacy stock', function () {
     $f = rentalFoundationFixture();
     $service = app(RentalService::class);
     $service->create($f['cashier'], rentalFoundationPayload($f, ['items' => [['product_ulid' => $f['product']->ulid, 'quantity' => 4]]]));
-    expect(fn () => $service->create($f['cashier'], rentalFoundationPayload($f)))->toThrow(ValidationException::class);
-    expect($f['product']->refresh()->rented_quantity)->toBe(4)->and(Rental::count())->toBe(1);
+    $service->create($f['cashier'], rentalFoundationPayload($f));
+    expect($f['product']->refresh()->rented_quantity)->toBe(0)->and(Rental::count())->toBe(2);
 });
 
 test('inactive customers products and stale inactive actors cannot create rentals', function () {
@@ -147,7 +145,7 @@ test('inactive customers products and stale inactive actors cannot create rental
     app(CustomerService::class)->setStatus($f['owner'], $f['customer'], ['is_active' => false, 'reason' => 'Uji']);
     expect(fn () => $service->create($f['cashier'], rentalFoundationPayload($f)))->toThrow(ValidationException::class);
     app(CustomerService::class)->setStatus($f['owner'], $f['customer'], ['is_active' => true, 'reason' => 'Uji']);
-    app(CatalogService::class)->saveProduct($f['owner'], ['name' => 'Kebaya', 'rental_price' => 50000, 'is_active' => false], $f['product']);
+    app(CatalogService::class)->saveProduct($f['owner'], ['name' => 'Kebaya', 'is_active' => false], $f['product']);
     expect(fn () => $service->create($f['cashier'], rentalFoundationPayload($f)))->toThrow(ValidationException::class);
     User::whereKey($f['cashier']->id)->update(['is_active' => false]);
     expect(fn () => $service->create($f['cashier'], rentalFoundationPayload($f)))->toThrow(AuthorizationException::class);
@@ -159,13 +157,13 @@ test('rental preserves historical customer product price and actor identity when
     $f = rentalFoundationFixture();
     $rental = app(RentalService::class)->create($f['cashier'], rentalFoundationPayload($f));
     app(CustomerService::class)->save($f['owner'], ['name' => 'Nama Baru', 'phone' => '081234567890'], $f['customer']);
-    app(CatalogService::class)->saveProduct($f['owner'], ['name' => 'Kebaya Baru', 'rental_price' => 90000, 'is_active' => true], $f['product']);
+    app(CatalogService::class)->saveProduct($f['owner'], ['name' => 'Kebaya Baru', 'is_active' => true], $f['product']);
     $f['cashier']->update(['name' => 'Kasir Baru']);
     expect($rental->refresh()->customer_snapshot['name'])->toBe('Putri')
         ->and($rental->items()->sole()->product_snapshot['name'])->toBe('Kebaya')
         ->and($rental->items()->sole()->unit_price)->toBe(50000)
         ->and($rental->histories()->sole()->actor_snapshot['name'])->toBe('Kasir Awal');
-    expect($f['product']->histories()->count())->toBe(3);
+    expect($f['product']->histories()->count())->toBe(2);
 });
 
 test('rental history is append-only and rental hard delete cannot erase its history', function () {
@@ -178,7 +176,7 @@ test('rental history is append-only and rental hard delete cannot erase its hist
     expect($rental->histories()->count())->toBe(1);
 });
 
-test('failure to write final rental history rolls back rental items allocated stock and stock history', function () {
+test('failure to write final rental history rolls back rental items and leaves master untouched', function () {
     $f = rentalFoundationFixture();
     Event::listen('eloquent.creating: '.RentalHistory::class, function () {
         throw new RuntimeException('Simulated rental audit failure');
@@ -192,17 +190,17 @@ test('failure to write final rental history rolls back rental items allocated st
         ->and($f['product']->refresh()->rented_quantity)->toBe(0)->and($f['product']->histories()->count())->toBe(1);
 });
 
-test('failure to write product allocation history rolls back all rental mutations', function () {
+test('checkout no longer appends an unrelated product allocation history', function () {
     $f = rentalFoundationFixture();
     Event::listen('eloquent.creating: '.ProductHistory::class, function () {
-        throw new RuntimeException('Simulated stock audit failure');
+        throw new RuntimeException('Unexpected stock audit');
     });
     try {
-        expect(fn () => app(RentalService::class)->create($f['cashier'], rentalFoundationPayload($f)))->toThrow(RuntimeException::class, 'Simulated stock audit failure');
+        app(RentalService::class)->create($f['cashier'], rentalFoundationPayload($f));
     } finally {
         Event::forget('eloquent.creating: '.ProductHistory::class);
     }
-    expect(Rental::count())->toBe(0)->and(RentalItem::count())->toBe(0)->and($f['product']->refresh()->rented_quantity)->toBe(0);
+    expect(Rental::count())->toBe(1)->and(RentalItem::count())->toBe(1)->and($f['product']->refresh()->rented_quantity)->toBe(0);
 });
 
 test('new rental cannot use legacy fixed pricing through HTTP or direct service calls', function () {
@@ -222,20 +220,17 @@ test('exact legacy fixed request can be replayed without repricing or rewriting 
     $rental = DB::transaction(function () use ($f, $payload) {
         $payment = PaymentMethod::where('code', 'cash')->sole();
         $data = RentalData::canonical($payload);
-        $stock = app(RentalStockService::class);
-        $products = $stock->lockAvailable($data['items']);
         $rental = Rental::create([
             'customer_id' => $f['customer']->id, 'customer_snapshot' => $f['customer']->only(['ulid', 'name', 'phone']),
             'created_by' => $f['cashier']->id, 'request_id' => $payload['request_id'],
             'request_hash' => hash('sha256', json_encode($data, JSON_THROW_ON_ERROR)),
             'pickup_date' => $data['pickup_date'], 'due_date' => $data['due_date'], 'pricing_mode' => 'fixed', 'billable_days' => 1,
-            'status' => 'active', 'subtotal' => 100000, 'discount' => 0, 'total_amount' => 100000,
+            'status' => 'active', 'subtotal' => 100000, 'discount' => 0, 'total_amount' => 100000, 'paid_amount' => 100000,
             'payment_method_id' => $payment->id, 'payment_method_snapshot' => $payment->only(['ulid', 'code', 'name']), 'paid_at' => now(),
             'late_fee_snapshot' => RentalSetting::sole()->snapshot(),
         ]);
         $lines = [['product_id' => $f['product']->id, 'product_snapshot' => $f['product']->only(['ulid', 'name']), 'quantity' => 2, 'unit_price' => 50000, 'line_total' => 100000]];
         $rental->items()->createMany($lines);
-        $stock->allocate($rental, $f['cashier'], $lines, $products);
         $rental->load('items')->histories()->create([
             'actor_id' => $f['cashier']->id, 'actor_snapshot' => $f['cashier']->only(['ulid', 'name', 'username']),
             'action' => 'created', 'before' => null, 'after' => RentalAuditSnapshot::capture($rental),
@@ -248,5 +243,5 @@ test('exact legacy fixed request can be replayed without repricing or rewriting 
     $this->postJson(route('pos.rentals.store'), [...$payload, 'notes' => 'Changed'])->assertUnprocessable()->assertJsonValidationErrors('request_id');
     expect($rental->refresh()->billable_days)->toBe(1)->and($rental->total_amount)->toBe(100000)
         ->and($rental->histories()->sole()->getRawOriginal('after'))->toBe($history)
-        ->and($f['product']->refresh()->rented_quantity)->toBe(2)->and($f['product']->histories()->count())->toBe(2);
+        ->and($f['product']->refresh()->rented_quantity)->toBe(0)->and($f['product']->histories()->count())->toBe(1);
 });

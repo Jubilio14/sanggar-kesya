@@ -13,6 +13,6 @@ class PosSearchRequest extends FormRequest
 
     public function rules(): array
     {
-        return ['search' => ['nullable', 'string', 'max:100']];
+        return ['search' => ['nullable', 'string', 'max:100'], 'paginate' => ['sometimes', 'boolean'], 'page' => ['sometimes', 'integer', 'min:1', 'max:1000000'], 'per_page' => ['sometimes', 'integer', 'in:10,25,50']];
     }
 }

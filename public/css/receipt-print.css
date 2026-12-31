@@ -1,0 +1,43 @@
+/* Keep the application visible and untouched on screen; print only the receipt. */
+.kesya-print-root {
+    position: fixed;
+    left: -10000px;
+    top: 0;
+    pointer-events: none;
+    background: white;
+    color: #111;
+}
+.kesya-print-root [hidden] { display: none !important; }
+
+@media print {
+    html.kesya-printing,
+    html.kesya-printing body {
+        background: white !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        width: auto !important;
+        height: auto !important;
+        min-height: 0 !important;
+        max-height: none !important;
+        overflow: visible !important;
+        position: static !important;
+        display: block !important;
+    }
+    html.kesya-printing body > :not(.kesya-print-root) {
+        display: none !important;
+    }
+    html.kesya-printing .kesya-print-root {
+        position: static !important;
+        margin: 0 auto !important;
+        max-width: 100% !important;
+        height: auto !important;
+        overflow: visible !important;
+        display: block !important;
+    }
+    .kesya-print-root .kesya-receipt {
+        width: 100%;
+        margin: 0;
+        border: 0;
+        box-shadow: none !important;
+    }
+}

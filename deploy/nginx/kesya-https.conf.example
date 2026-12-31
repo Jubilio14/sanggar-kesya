@@ -1,0 +1,37 @@
+# Replace KESYA_DOMAIN and verify certificate / ACME paths against existing proxy mounts.
+# Use only after the certificate for this domain exists.
+server {
+    listen 80;
+    server_name KESYA_DOMAIN;
+
+    location ^~ /.well-known/acme-challenge/ {
+        root /var/www/certbot;
+    }
+    location / {
+        return 301 https://KESYA_DOMAIN$request_uri;
+    }
+}
+
+server {
+    listen 443 ssl;
+    server_name KESYA_DOMAIN;
+    ssl_certificate /etc/letsencrypt/live/KESYA_DOMAIN/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/KESYA_DOMAIN/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    client_max_body_size 12m;
+
+    location / {
+        # Docker DNS avoids using a stale address after an app container is recreated.
+        resolver 127.0.0.11 valid=10s ipv6=off;
+        set $kesya_upstream kesya-web:80;
+        proxy_pass http://$kesya_upstream;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-Port $server_port;
+        proxy_set_header X-Forwarded-Host "";
+        proxy_set_header Forwarded "";
+        proxy_read_timeout 70s;
+    }
+}

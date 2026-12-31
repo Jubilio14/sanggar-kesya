@@ -11,11 +11,11 @@ class RentalPayment extends Model
 {
     public const UPDATED_AT = null;
 
-    protected $fillable = ['rental_history_id', 'actor_id', 'actor_snapshot', 'payment_method_id', 'payment_method_snapshot', 'kind', 'amount', 'reason'];
+    protected $fillable = ['rental_history_id', 'actor_id', 'actor_snapshot', 'payment_method_id', 'payment_method_snapshot', 'kind', 'amount', 'cash_tendered', 'reason'];
 
     protected function casts(): array
     {
-        return ['actor_snapshot' => 'array', 'payment_method_snapshot' => 'array', 'amount' => 'integer', 'imported' => 'boolean'];
+        return ['actor_snapshot' => 'array', 'payment_method_snapshot' => 'array', 'amount' => 'integer', 'cash_tendered' => 'integer', 'imported' => 'boolean'];
     }
 
     protected static function booted(): void
@@ -25,6 +25,11 @@ class RentalPayment extends Model
         });
         static::updating(fn () => throw new LogicException('Rental payment ledger is append-only.'));
         static::deleting(fn () => throw new LogicException('Rental payment ledger is append-only.'));
+    }
+
+    public function cashChange(): ?int
+    {
+        return $this->cash_tendered === null ? null : $this->cash_tendered - $this->amount;
     }
 
     public function rental(): BelongsTo { return $this->belongsTo(Rental::class); }

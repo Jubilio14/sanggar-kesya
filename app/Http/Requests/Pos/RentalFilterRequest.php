@@ -13,6 +13,6 @@ class RentalFilterRequest extends FormRequest
 
     public function rules(): array
     {
-        return ['search' => ['nullable', 'string', 'max:100'], 'status' => ['nullable', 'in:active,cancelled,completed']];
+        return ['search' => ['nullable', 'string', 'max:100'], 'status' => ['nullable', 'in:active,cancelled,completed'], 'view' => ['nullable', 'in:returns,history'], 'detail' => ['nullable', 'ulid'], 'mode' => ['nullable', 'in:return,detail']];
     }
 }

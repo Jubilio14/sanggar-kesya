@@ -15,6 +15,8 @@ class RentalMonitoringRequest extends FormRequest
     {
         return [
             'search' => ['nullable', 'string', 'max:100'],
+            'detail' => ['nullable', 'ulid'],
+            'mode' => ['nullable', 'in:return,detail'],
             'period' => ['nullable', 'in:all,overdue,today,tomorrow,upcoming'],
         ];
     }

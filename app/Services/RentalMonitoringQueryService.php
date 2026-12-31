@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\PageSize;
 use App\Models\Rental;
 use App\Models\RentalItem;
 use Illuminate\Database\Eloquent\Builder;
@@ -28,10 +29,10 @@ class RentalMonitoringQueryService
             $stats = array_map('intval', (array) $counts);
             $stats['units'] = (int) RentalItem::query()->whereIn('rental_id', (clone $active)->select('id'))->sum('quantity');
 
-            $query = (clone $active)->with(['items' => fn ($q) => $q->select('id', 'rental_id', 'product_snapshot', 'quantity')->orderBy('id')]);
+            $query = (clone $active)->with(['items' => fn ($q) => $q->select('id', 'rental_id', 'product_snapshot', 'quantity', 'notes')->orderBy('id')]);
             $this->applyPeriod($query, $period, $today, $tomorrow);
             $this->applySearch($query, $search);
-            $rows = $query->orderBy('due_date')->orderBy('id')->paginate(25)->withQueryString()
+            $rows = $query->orderBy('due_date')->orderBy('id')->paginate(PageSize::resolve())->withQueryString()
                 ->through(fn (Rental $rental) => $this->present($rental, $today, $tomorrow));
 
             return ['rows' => $rows, 'stats' => $stats, 'filters' => compact('search', 'period'), 'as_of_date' => $today];
@@ -54,6 +55,7 @@ class RentalMonitoringQueryService
         if ($search === '') return;
         $pattern = '%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $search).'%';
         $query->where(fn (Builder $q) => $q->whereRaw("ulid LIKE ? ESCAPE '!'", [$pattern])
+            ->when(Rental::idFromReceiptNumber($search), fn ($q, $id) => $q->orWhere('id', $id))
             ->orWhereRaw("LOWER(JSON_UNQUOTE(JSON_EXTRACT(customer_snapshot, '$.name'))) LIKE LOWER(?) ESCAPE '!'", [$pattern])
             ->orWhereRaw("JSON_UNQUOTE(JSON_EXTRACT(customer_snapshot, '$.phone')) LIKE ? ESCAPE '!'", [$pattern])
             ->orWhereHas('items', fn (Builder $items) => $items->whereRaw("LOWER(JSON_UNQUOTE(JSON_EXTRACT(product_snapshot, '$.name'))) LIKE LOWER(?) ESCAPE '!'", [$pattern])));
@@ -72,12 +74,12 @@ class RentalMonitoringQueryService
         $days = $period === 'overdue' ? (int) (new \DateTimeImmutable($due))->diff(new \DateTimeImmutable($today))->days : 0;
 
         return [
-            'ulid' => $rental->ulid, 'customer_snapshot' => $rental->customer_snapshot,
+            'ulid' => $rental->ulid, 'receipt_number' => $rental->receiptNumber(), ...$rental->paymentState(), 'customer_snapshot' => $rental->customer_snapshot,
             'pickup_date' => $pickup, 'due_date' => $due, 'period' => $period,
             'late_days' => $days, 'pickup_pending' => $pickup > $today,
             'units' => (int) $rental->items->sum('quantity'),
             'items' => $rental->items->map(fn (RentalItem $item) => [
-                'name' => $item->product_snapshot['name'], 'quantity' => $item->quantity,
+                'name' => $item->product_snapshot['name'], 'quantity' => $item->quantity, 'notes' => $item->notes,
             ])->all(),
         ];
     }

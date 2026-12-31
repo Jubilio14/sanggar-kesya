@@ -15,7 +15,7 @@ use Illuminate\Validation\ValidationException;
 
 class RentalManagementService
 {
-    public function __construct(private RentalStockService $stock, private RentalPricingService $pricing, private RentalPaymentService $payments) {}
+    public function __construct(private RentalProductService $catalog, private RentalPricingService $pricing, private RentalPaymentService $payments, private RentalSettingService $settings) {}
 
     public function update(User $actor, Rental $rental, array $input): Rental
     {
@@ -43,14 +43,11 @@ class RentalManagementService
             $this->payments->assertSettled($rental);
             $rental->load('items');
             $before = RentalAuditSnapshot::capture($rental);
-            $oldTotal = $rental->total_amount;
+            $oldPaid = (int) $rental->paid_amount;
             $method = null;
             if ($cancel) {
-                if ($rental->total_amount > 0 && ! $data['refund_confirmed']) {
-                    throw ValidationException::withMessages(['refund_confirmed' => 'Konfirmasi bahwa pengembalian dana telah dilakukan secara manual.']);
-                }
-                if ($oldTotal > 0) $method = $this->payments->requiredMethod($data['payment_method'] ?? null);
-                $this->stock->reconcile($rental, $actor, [], $data['reason']);
+                // Cancellation changes the rental status only. Existing cash
+                // receipts stay in the ledger; no cash-out event is created.
                 $rental->forceFill(['status' => 'cancelled'])->save();
             } else {
                 $method = $this->edit($rental, $actor, $data);
@@ -58,10 +55,10 @@ class RentalManagementService
             $after = RentalAuditSnapshot::capture($rental->load('items'));
             if ($cancel) {
                 $after['stock_confirmed'] = true;
-                $after['refund_confirmed'] = $rental->total_amount > 0;
-                $after['refund_amount'] = $rental->total_amount;
+                $after['no_refund_confirmed'] = true;
+                $after['retained_amount'] = $oldPaid;
             }
-            $delta = $cancel ? -$oldTotal : $rental->total_amount - $oldTotal;
+            $delta = $cancel ? 0 : $rental->paid_amount - $oldPaid;
             if ($delta !== 0) {
                 $after['payment_delta'] = $delta;
                 $after['payment_adjustment_method'] = $method?->only(['ulid', 'code', 'name']);
@@ -70,10 +67,13 @@ class RentalManagementService
                 $after['stock_confirmed'] = true;
                 $history = $rental->histories()->create([
                     'actor_id' => $actor->id, 'actor_snapshot' => $actor->only(['ulid', 'name', 'username']),
-                    'action' => $cancel ? 'cancelled' : 'updated', 'before' => $before, 'after' => $after, 'reason' => $data['reason'],
+                    'action' => $cancel ? 'cancelled' : 'updated', 'before' => $before, 'after' => $after, 'reason' => ($data['reason'] ?? null),
                 ]);
-                $this->payments->record($rental, $history, $cancel ? 'cancellation_refund' : ($delta > 0 ? 'additional' : 'refund'), $delta, $method, $data['reason']);
+                if ($delta !== 0) {
+                    $this->payments->record($rental, $history, $delta > 0 ? 'additional' : 'refund', $delta, $method, ($data['reason'] ?? null));
+                }
             }
+            $this->payments->assertSettled($rental);
             return $rental;
         }, 3);
     }
@@ -86,27 +86,43 @@ class RentalManagementService
         $data['discount_reason'] ??= null;
         $data['notes'] ??= null;
         $data['discount'] = (int) $data['discount'];
-        $products = $this->stock->reconcile($rental, $actor, $data['items'], $data['reason']);
-        // Retain original price and product name for existing lines, even if master data changed.
-        foreach ($rental->items as $line) {
-            $product = $products->get($line->product_snapshot['ulid']);
-            if ($product) {
-                $product->forceFill(['rental_price' => $line->unit_price, 'name' => $line->product_snapshot['name']]);
+        $oldItems = $rental->items->keyBy('ulid');
+        // Compatibility with older clients: only infer an omitted line ID when unambiguous.
+        foreach ($data['items'] as &$item) {
+            if (! array_key_exists('item_ulid', $item)) {
+                $matches = $rental->items->filter(fn ($line) => $line->product_snapshot['ulid'] === $item['product_ulid']);
+                if ($matches->count() > 1) {
+                    throw ValidationException::withMessages(['items' => 'Muat ulang detail untuk mengoreksi barang dengan beberapa baris.']);
+                }
+                $item['item_ulid'] = $matches->first()?->ulid;
             }
         }
-        $price = $this->pricing->calculate($data, $products);
-        $method = $this->payments->correction($rental, $price['total_amount'], $data);
-        // Preserve initial payment metadata; the ledger records every subsequent method.
-        if ($price['total_amount'] > 0 && $rental->paid_at === null) {
-            $rental->fill(['paid_at' => now(), 'payment_method_id' => $method?->id, 'payment_method_snapshot' => $method?->only(['ulid', 'code', 'name'])]);
+        unset($item);
+        $ids = array_filter(array_column($data['items'], 'item_ulid'));
+        if (count($ids) !== count(array_unique($ids))) {
+            throw ValidationException::withMessages(['items' => 'Baris barang tidak boleh digunakan dua kali.']);
         }
+        $products = $this->catalog->lockProducts($data['items']);
+        $rate = $rental->daily_rate ?? $this->settings->snapshotForRental()['daily_rate'];
+        $price = $this->pricing->calculate($data, $products, $rate, $oldItems);
+        $method = $this->payments->correction($rental, $price['total_amount'], $data);
+        $paid = (int) $rental->paid_amount + $this->payments->correctionDelta($rental, $price['total_amount']);
+        // The ledger records each method; retain the first method when one already exists.
+        if ($paid > 0 && $rental->payment_method_id === null && $method) {
+            $rental->fill(['payment_method_id' => $method->id, 'payment_method_snapshot' => $method->only(['ulid', 'code', 'name'])]);
+        }
+        $rental->fill(['paid_amount' => $paid, 'paid_at' => $paid > 0 && $paid === $price['total_amount'] ? ($rental->paid_at ?? now()) : null]);
         $rental->fill([
             'pickup_date' => $data['pickup_date'], 'due_date' => $data['due_date'], 'billable_days' => $price['billable_days'],
             'total_amount' => $price['total_amount'], 'subtotal' => $price['subtotal'], 'discount' => $data['discount'], 'discount_reason' => $data['discount_reason'], 'notes' => $data['notes'],
         ])->save();
-        $rental->items()->whereNotIn('product_id', array_column($price['lines'], 'product_id'))->delete();
+        $rental->items()->whereNotIn('ulid', array_column($price['lines'], 'ulid'))->delete();
         foreach ($price['lines'] as $line) {
-            $rental->items()->updateOrCreate(['product_id' => $line['product_id']], $line);
+            if (isset($line['ulid'])) {
+                $rental->items()->where('ulid', $line['ulid'])->firstOrFail()->update(array_diff_key($line, ['ulid' => true]));
+            } else {
+                $rental->items()->create($line);
+            }
         }
         return $method;
     }

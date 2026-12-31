@@ -11,8 +11,9 @@ final class RentalReturnData
         return [
             'revision' => ['required', 'integer', 'min:1'],
             'items' => ['required', 'array', 'min:1', 'max:100'],
-            'items.*' => ['required', 'array:product_ulid,quantity'],
-            'items.*.product_ulid' => ['required', 'ulid', 'distinct:ignore_case'],
+            'items.*' => ['required', 'array:product_ulid,item_ulid,quantity'],
+            'items.*.product_ulid' => ['required_without:items.*.item_ulid', 'prohibits:items.*.item_ulid', 'ulid'],
+            'items.*.item_ulid' => ['required_without:items.*.product_ulid', 'prohibits:items.*.product_ulid', 'ulid'],
             'items.*.quantity' => ['required', 'integer', 'between:1,1000000'],
             'stock_confirmed' => ['required', 'accepted'],
             'reason' => ['nullable', 'string', 'max:500'],
@@ -21,6 +22,7 @@ final class RentalReturnData
             'late_fee_waiver_reason' => ['nullable', 'string', 'max:500'],
             'payment_method' => ['nullable', 'string', 'max:40'],
             'payment_confirmed' => ['sometimes', 'boolean'],
+            ...\App\Services\RentalPaymentService::settlementRules(),
             ...RentalData::serverOwnedRules(),
             'request_id' => ['missing'], 'customer_ulid' => ['missing'], 'pricing_mode' => ['missing'],
         ];

@@ -1,9 +1,10 @@
-import type { Customer } from '@/lib/rentalPos';
+import type { Customer, PaymentState } from '@/lib/rentalPos';
 
 export type MonitoringPeriod = 'all' | 'overdue' | 'today' | 'tomorrow' | 'upcoming';
 export type MonitoringStats = Record<'active' | 'customers' | 'units' | Exclude<MonitoringPeriod, 'all'>, number>;
-export type MonitoringRow = {
+export type MonitoringRow = PaymentState & {
     ulid: string;
+    receipt_number: string;
     customer_snapshot: Customer;
     pickup_date: string;
     due_date: string;
@@ -11,7 +12,7 @@ export type MonitoringRow = {
     late_days: number;
     pickup_pending: boolean;
     units: number;
-    items: { name: string; quantity: number }[];
+    items: { name: string; quantity: number; notes: string | null }[];
 };
 export const monitoringLabels: Record<MonitoringPeriod, string> = {
     all: 'Semua aktif', overdue: 'Terlambat', today: 'Jatuh tempo hari ini',

@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\PageSize;
 use App\Models\Customer;
 use App\Models\CustomerHistory;
 use App\Models\Rental;
@@ -16,15 +17,18 @@ class CustomerQueryService
         if ($status !== '') {
             $query->where('is_active', $status === 'active');
         }
-        return $query->orderBy('name')->orderBy('id')->paginate(20)->withQueryString()
+        return $query->orderBy('name')->orderBy('id')->paginate(PageSize::resolve())->withQueryString()
             ->through(fn (Customer $customer) => $this->present($customer));
     }
 
-    public function posListing(string $search): array
+    public function posListing(string $search, bool $paginate = false): array
     {
-        return $this->search($search)->where('is_active', true)
-            ->orderBy('name')->orderBy('id')->limit(25)->get()
-            ->map(fn (Customer $customer) => $this->posPresent($customer))->all();
+        $query = $this->search($search)->where('is_active', true)->orderBy('name')->orderBy('id');
+        if ($paginate) {
+            return PageSize::pos($query->paginate(PageSize::resolve(25, 'per_page', PageSize::POS_OPTIONS))
+                ->through(fn (Customer $customer) => $this->posPresent($customer)));
+        }
+        return $query->limit(25)->get()->map(fn (Customer $customer) => $this->posPresent($customer))->all();
     }
 
     public function posPresent(Customer $customer): array
@@ -55,7 +59,7 @@ class CustomerQueryService
 
     public function history(Customer $customer): LengthAwarePaginator
     {
-        return $customer->histories()->latest('id')->paginate(20, ['*'], 'history_page')->withQueryString()->through(fn (CustomerHistory $entry) => [
+        return $customer->histories()->latest('id')->paginate(PageSize::resolve(20, 'history_per_page'), ['*'], 'history_page')->withQueryString()->through(fn (CustomerHistory $entry) => [
             'id' => $entry->id,
             'action' => $entry->action,
             'before' => $entry->before,
@@ -68,9 +72,9 @@ class CustomerQueryService
 
     public function rentals(Customer $customer): LengthAwarePaginator
     {
-        return $customer->rentals()->latest('id')->paginate(20, ['*'], 'rental_page')
+        return $customer->rentals()->latest('id')->paginate(PageSize::resolve(20, 'rental_per_page'), ['*'], 'rental_page')
             ->withQueryString()->through(fn (Rental $rental) => [
-                ...$rental->only(['ulid', 'customer_snapshot', 'status', 'total_amount']),
+                'receipt_number' => $rental->receiptNumber(), ...$rental->paymentState(), ...$rental->only(['ulid', 'customer_snapshot', 'status', 'total_amount']),
                 'pickup_date' => $rental->pickup_date->toDateString(),
                 'due_date' => $rental->due_date->toDateString(),
                 'created_at' => $rental->created_at?->toIso8601String(),

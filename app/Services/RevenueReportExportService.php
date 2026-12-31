@@ -17,12 +17,12 @@ class RevenueReportExportService
             $output = fopen('php://output', 'w');
             try {
                 fwrite($output, "\xEF\xBB\xBF");
-                fputcsv($output, ['Waktu (WIB)', 'ID pembayaran', 'Referensi transaksi', 'Customer', 'Jenis', 'Metode (snapshot)', 'Jumlah (IDR)', 'Impor historis'], ',', '"', '');
+                fputcsv($output, ['Waktu (WIB)', 'ID pembayaran', 'Referensi transaksi', 'Customer', 'Jenis', 'Metode (snapshot)', 'Jumlah (IDR)', 'Impor historis', 'No. nota'], ',', '"', '');
                 foreach ($base->where('id', '<=', $lastId)->with('rental:id,ulid,customer_snapshot')->lazyById(500) as $payment) {
                     $row = $this->queries->row($payment);
                     fputcsv($output, [
                         $row['occurred_at'], $row['ulid'], $row['rental_ulid'], self::safeText($row['customer']),
-                        self::safeText($row['kind_label']), self::safeText($row['method_name']), $row['amount'], $row['imported'] ? 'Ya' : 'Tidak',
+                        self::safeText($row['kind_label']), self::safeText($row['method_name']), $row['amount'], $row['imported'] ? 'Ya' : 'Tidak', $row['receipt_number'],
                     ], ',', '"', '');
                 }
             } finally {

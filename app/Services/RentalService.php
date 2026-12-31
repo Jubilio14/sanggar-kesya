@@ -15,14 +15,22 @@ use Illuminate\Validation\ValidationException;
 
 class RentalService
 {
-    public function __construct(private RentalPricingService $pricing, private RentalStockService $stock, private RentalSettingService $settings, private RentalPaymentService $payments) {}
+    public function __construct(private RentalPricingService $pricing, private RentalProductService $catalog, private RentalSettingService $settings, private RentalPaymentService $payments) {}
 
     public function create(User $actor, array $input): Rental
     {
         $validated = Validator::make(RentalData::normalize($input), RentalData::rules())->validate();
+        $mode = $validated['payment_mode'] ?? 'full';
+        $dp = (int) ($validated['dp_amount'] ?? 0);
+        if (($mode === 'dp' && $dp <= 0) || ($mode !== 'dp' && $dp !== 0)) {
+            throw ValidationException::withMessages(['dp_amount' => 'Nominal DP tidak sesuai pilihan pembayaran.']);
+        }
+        if ($mode === 'unpaid' && isset($validated['payment_method'])) {
+            throw ValidationException::withMessages(['payment_method' => 'Belum lunas tidak menerima pembayaran.']);
+        }
         $data = RentalData::canonical($validated);
         $hash = hash('sha256', json_encode($data, JSON_THROW_ON_ERROR));
-        return DB::transaction(function () use ($actor, $validated, $data, $hash) {
+        return DB::transaction(function () use ($actor, $validated, $data, $hash, $mode, $dp) {
             $actor = ActorAuthorization::lock($actor);
             if (! $actor->is_active) {
                 throw new AuthorizationException;
@@ -39,43 +47,61 @@ class RentalService
             if ($data['pricing_mode'] !== 'daily') {
                 throw ValidationException::withMessages(['pricing_mode' => 'Transaksi baru hanya menggunakan tarif harian.']);
             }
-            $lateFee = $this->settings->snapshotForRental();
+            $policy = $this->settings->snapshotForRental();
+            $dailyRate = $policy['daily_rate'];
+            if ($dailyRate === null) {
+                throw ValidationException::withMessages(['daily_rate' => 'Superadmin harus mengatur tarif default harian terlebih dahulu.']);
+            }
+            $lateFee = array_diff_key($policy, ['daily_rate' => true]);
             if (isset($validated['expected_policy_revision']) && (int) $validated['expected_policy_revision'] !== $lateFee['revision']) {
-                throw ValidationException::withMessages(['expected_policy_revision' => 'Kebijakan denda berubah. Muat ulang dan periksa sebelum menyimpan.']);
+                throw ValidationException::withMessages(['expected_policy_revision' => 'Pengaturan harga sewa berubah. Muat ulang dan periksa sebelum menyimpan.']);
             }
             $customer = Customer::query()->where('ulid', $data['customer_ulid'])->sharedLock()->first();
             if (! $customer || ! $customer->is_active) {
                 throw ValidationException::withMessages(['customer_ulid' => 'Pelanggan tidak ditemukan atau nonaktif.']);
             }
             $payment = $this->payments->method($data['payment_method']);
-            $products = $this->stock->lockAvailable($data['items']);
-            $price = $this->pricing->calculate($data, $products);
+            $products = $this->catalog->lockProducts($data['items']);
+            // Price quotes are comparison-only and excluded from the idempotency hash.
+            foreach ($validated['items'] as $item) {
+                $rate = $products->get($item['product_ulid'])->daily_rate_override ?? $dailyRate;
+                if (isset($item['expected_unit_price']) && (int) $item['expected_unit_price'] !== $rate) {
+                    throw ValidationException::withMessages(['expected_subtotal' => 'Tarif barang berubah. Muat ulang katalog dan periksa harga sebelum menyimpan.']);
+                }
+            }
+            $price = $this->pricing->calculate($data, $products, $dailyRate);
             if (isset($validated['expected_subtotal']) && (int) $validated['expected_subtotal'] !== $price['subtotal']) {
                 throw ValidationException::withMessages(['expected_subtotal' => 'Harga barang berubah. Perbarui keranjang dan periksa total sebelum menyimpan.']);
             }
-            if ($price['total_amount'] > 0 && ! $payment) {
+            $total = $price['total_amount'];
+            if (($mode === 'dp' && $dp >= $total) || ($mode !== 'full' && $total === 0)) {
+                throw ValidationException::withMessages(['dp_amount' => 'DP harus lebih kecil dari total sewa. Transaksi Rp0 otomatis lunas.']);
+            }
+            $paid = match ($mode) { 'dp' => $dp, 'unpaid' => 0, default => $total };
+            if ($paid > 0 && ! $payment) {
                 throw ValidationException::withMessages(['payment_method' => 'Metode pembayaran wajib dipilih.']);
             }
+            $tendered = $this->payments->cashTender($payment, $paid, $validated['cash_tendered'] ?? null, isset($validated['payment_mode']));
             $rental = Rental::create([
-                'late_fee_snapshot' => $lateFee,
+                'late_fee_snapshot' => $lateFee, 'daily_rate' => $dailyRate,
                 'customer_id' => $customer->id, 'customer_snapshot' => $customer->only(['ulid', 'name', 'phone']),
                 'created_by' => $actor->id, 'request_id' => $validated['request_id'], 'request_hash' => $hash,
                 'pickup_date' => $data['pickup_date'], 'due_date' => $data['due_date'],
                 'pricing_mode' => $data['pricing_mode'], 'billable_days' => $price['billable_days'], 'status' => 'active',
                 'subtotal' => $price['subtotal'], 'discount' => $data['discount'], 'discount_reason' => $data['discount_reason'],
-                'total_amount' => $price['total_amount'], 'payment_method_id' => $payment?->id,
+                'total_amount' => $total, 'paid_amount' => $paid, 'payment_method_id' => $payment?->id,
                 'payment_method_snapshot' => $payment?->only(['ulid', 'code', 'name']),
-                'paid_at' => $price['total_amount'] > 0 ? now() : null, 'notes' => $data['notes'],
+                'paid_at' => $paid > 0 && $paid === $total ? now() : null, 'notes' => $data['notes'],
             ]);
             $rental->items()->createMany($price['lines']);
-            $this->stock->allocate($rental, $actor, $price['lines'], $products);
             $rental->load('items');
             $history = $rental->histories()->create([
                 'actor_id' => $actor->id, 'actor_snapshot' => $actor->only(['ulid', 'name', 'username']),
                 'action' => 'created', 'before' => null, 'after' => RentalAuditSnapshot::capture($rental),
                 'reason' => $data['discount_reason'],
             ]);
-            $this->payments->record($rental, $history, 'initial', $rental->total_amount, $payment, 'Pelunasan awal.');
+            $this->payments->record($rental, $history, $mode === 'dp' ? 'deposit' : 'initial', $paid, $payment, $mode === 'dp' ? 'Uang muka.' : 'Lunas saat transaksi dibuat.', $tendered);
+            $this->payments->assertSettled($rental);
             return $rental;
         }, 3);
     }

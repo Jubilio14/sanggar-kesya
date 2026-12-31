@@ -10,8 +10,8 @@ import { store } from "@/routes/login";
 
 defineOptions({
     layout: {
-        title: "Masuk ke akun",
-        description: "Masukkan username dan password Anda",
+        title: "Selamat datang",
+        description: "Masuk untuk mengelola penyewaan Sanggar Kesya.",
     },
 });
 
@@ -71,7 +71,7 @@ defineProps<{
 
             <Button
                 type="submit"
-                class="mt-4 w-full"
+                class="mt-2 h-12 w-full"
                 :tabindex="4"
                 :disabled="processing"
                 data-test="login-button"

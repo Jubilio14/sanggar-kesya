@@ -8,7 +8,7 @@ test('printer settings require an active authenticated user', function () {
     $url = route('pos.printer.show');
     $this->get($url)->assertRedirect(route('login'));
     $this->actingAs(User::factory()->create(['is_active' => false]))->get($url)->assertRedirect(route('login'));
-    $response = $this->actingAs(User::factory()->create())->get($url)->assertOk()->assertSee('Pengaturan Printer')->assertSee('BUKAN TRANSAKSI')->assertSee('printer-page.js');
+    $response = $this->actingAs(User::factory()->create())->get($url)->assertOk()->assertSee('Pengaturan Printer')->assertSee('BUKAN TRANSAKSI')->assertSee('printer-page');
     expect($response->headers->get('Cache-Control'))->toContain('no-store');
 });
 

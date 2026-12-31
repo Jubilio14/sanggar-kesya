@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\CatalogRequest;
 use App\Models\Product;
+use App\Models\RentalSetting;
 use App\Services\CatalogService;
 use App\Services\CatalogQueryService;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -24,9 +25,12 @@ class CatalogController extends Controller
         ]);
         $search = trim($filters['search'] ?? '');
         $status = $filters['status'] ?? '';
+        $setting = RentalSetting::query()->findOrFail(RentalSetting::SINGLETON_ID);
         return Inertia::render('admin/catalog/Index', [
             'rows' => $queries->listing($search, $status),
             'filters' => compact('search', 'status'),
+            'default_daily_rate' => $setting->daily_rate,
+            'default_daily_rate_revision' => $setting->revision,
         ]);
     }
 
@@ -38,11 +42,6 @@ class CatalogController extends Controller
     public function updateProduct(CatalogRequest $request, Product $product, CatalogService $service): RedirectResponse
     {
         return $this->save(fn () => $service->saveProduct($request->user(), $request->validated(), $product), 'Barang berhasil diperbarui.');
-    }
-
-    public function stock(CatalogRequest $request, Product $product, CatalogService $service): RedirectResponse
-    {
-        return $this->save(fn () => $service->adjustStock($request->user(), $product, (int) $request->validated('delta'), $request->validated('reason')), 'Stok berhasil disesuaikan.');
     }
 
     public function productHistory(Product $product, CatalogQueryService $queries): Response

@@ -25,14 +25,14 @@ test('superadmin can access admin and cashier workspaces using the same session'
     $this->actingAs($owner)->get(route('admin.dashboard'))->assertOk()
         ->assertInertia(fn (Assert $page) => $page->component('admin/Dashboard')->where('auth.user.is_superadmin', true));
     $this->get(route('pos.dashboard'))->assertOk()
-        ->assertInertia(fn (Assert $page) => $page->component('pos/Dashboard')->where('auth.user.is_superadmin', true));
+        ->assertInertia(fn (Assert $page) => $page->component('pos/Dashboard')->where('today', now('Asia/Jakarta')->toDateString())->where('auth.user.is_superadmin', true));
     $this->assertAuthenticatedAs($owner);
 });
 
 test('cashier can open pos but cannot access admin by url or json request', function () {
     $cashier = User::factory()->create();
     $this->actingAs($cashier)->get(route('pos.dashboard'))->assertOk()
-        ->assertInertia(fn (Assert $page) => $page->component('pos/Dashboard')->where('auth.user.is_superadmin', false));
+        ->assertInertia(fn (Assert $page) => $page->component('pos/Dashboard')->where('today', now('Asia/Jakarta')->toDateString())->where('auth.user.is_superadmin', false));
     $this->get(route('admin.dashboard'))->assertForbidden();
     $this->getJson(route('admin.dashboard'))->assertForbidden();
     $this->assertAuthenticatedAs($cashier);

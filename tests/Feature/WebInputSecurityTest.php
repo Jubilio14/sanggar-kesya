@@ -32,14 +32,14 @@ test('built application returns enforced script policy with a fresh nonce and pr
     expect($match[1] ?? '')->not->toBe('');
     $first->assertSee('nonce="'.$match[1].'"', false);
     expect($second->headers->get('Content-Security-Policy'))->not->toBe($policy);
-    $this->get(route('pos.printer.show'))->assertOk()->assertDontSee('onclick=', false)->assertSee('printer-page.js');
+    $this->get(route('pos.printer.show'))->assertOk()->assertDontSee('onclick=', false)->assertSee('printer-page');
 });
 
 test('catalog treats wildcard and sql-like search input as literal text', function () {
     $owner = User::factory()->create(['is_superadmin' => true]);
     $service = app(CatalogService::class);
     foreach (['Kebaya 100%', 'Kebaya biasa'] as $name) {
-        $service->saveProduct($owner, ['name' => $name, 'rental_price' => 50000, 'total_quantity' => 5, 'is_active' => true]);
+        $service->saveProduct($owner, ['name' => $name, 'is_active' => true]);
     }
     $this->actingAs($owner)->get(route('admin.catalog.index', ['search' => '%']))->assertOk()->assertInertia(fn (Assert $page) => $page->where('rows.total', 1));
     $this->get(route('admin.catalog.index', ['search' => "' OR 1=1 --"]))->assertOk()->assertInertia(fn (Assert $page) => $page->where('rows.total', 0));
@@ -49,7 +49,7 @@ test('catalog treats wildcard and sql-like search input as literal text', functi
 test('stored markup stays inert in the inertia document and remains literal data', function () {
     $owner = User::factory()->create(['is_superadmin' => true]);
     $name = '</script><script>alert(1)</script>';
-    app(CatalogService::class)->saveProduct($owner, ['name' => $name, 'rental_price' => 50000, 'total_quantity' => 1, 'is_active' => true]);
+    app(CatalogService::class)->saveProduct($owner, ['name' => $name, 'is_active' => true]);
     $this->actingAs($owner)->get(route('admin.catalog.index'))->assertOk()
         ->assertDontSee($name, false)
         ->assertInertia(fn (Assert $page) => $page->where('rows.data.0.name', $name));

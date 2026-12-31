@@ -24,7 +24,7 @@ class CustomerData
                 }
             }
         }
-        return $data;
+        return AuditReason::normalize($data);
     }
 
     public static function identityRules(): array
@@ -43,7 +43,7 @@ class CustomerData
     {
         return [
             'is_active' => ['required', 'boolean'],
-            'reason' => ['required', 'string', 'max:500'],
+            'reason' => ['nullable', 'string', 'max:500'],
         ];
     }
 
@@ -53,7 +53,6 @@ class CustomerData
             'name.required' => 'Nama pelanggan wajib diisi.',
             'phone.required' => 'Nomor HP wajib diisi.',
             'phone.regex' => 'Nomor HP harus berisi 7–15 digit, dengan awalan + opsional.',
-            'reason.required' => 'Alasan perubahan status wajib diisi.',
         ];
     }
 }

@@ -16,8 +16,9 @@ function privilegeFixture(): array
 {
     $owner = User::factory()->create(['is_superadmin' => true]);
     $cashier = User::factory()->create();
+    \App\Models\RentalSetting::query()->update(['daily_rate' => 50000]); // Test fixture only.
     $customer = app(CustomerService::class)->save($owner, ['name' => 'Customer security', 'phone' => '081234567890']);
-    $product = app(CatalogService::class)->saveProduct($owner, ['name' => 'Kebaya security', 'rental_price' => 50000, 'total_quantity' => 10, 'is_active' => true]);
+    $product = app(CatalogService::class)->saveProduct($owner, ['name' => 'Kebaya security', 'is_active' => true]);
     $payload = ['request_id' => (string) Str::uuid(), 'customer_ulid' => $customer->ulid,
         'pickup_date' => '2026-12-16', 'due_date' => '2026-12-18',
         'items' => [['product_ulid' => $product->ulid, 'quantity' => 2]], 'payment_method' => 'cash'];
@@ -46,7 +47,7 @@ test('every privileged route denies cashier requests for existing and unknown pu
         ->and($rental->fresh()->status)->toBe('active')
         ->and($rental->histories()->count())->toBe(1)
         ->and($rental->payments()->count())->toBe(1)
-        ->and($f['product']->fresh()->rented_quantity)->toBe(2);
+        ->and($f['product']->fresh()->rented_quantity)->toBe(0);
 });
 
 test('self profile cannot change another account or inject privileges or credentials', function () {
@@ -86,12 +87,12 @@ test('correction cancellation and return cannot accept fabricated server state o
     $edit = [...$base, 'pickup_date' => $f['payload']['pickup_date'], 'due_date' => $f['payload']['due_date'], 'items' => $f['payload']['items'], 'discount' => 0];
     $this->actingAs($f['owner'])->patchJson(route('pos.rentals.update', $rental), [...$edit, 'total_amount' => 1, 'customer_id' => $f['owner']->id])
         ->assertUnprocessable()->assertJsonValidationErrors(['total_amount', 'customer_id']);
-    $this->postJson(route('pos.rentals.cancel', $rental), [...$base, 'refund_confirmed' => true, 'payment_method' => 'cash', 'refund_amount' => 1, 'actor_id' => $f['cashier']->id])
-        ->assertUnprocessable()->assertJsonValidationErrors(['refund_amount', 'actor_id']);
+    $this->postJson(route('pos.rentals.cancel', $rental), [...$base, 'no_refund_confirmed' => true, 'refund_confirmed' => true, 'payment_method' => 'cash', 'refund_amount' => 1, 'retained_amount' => 1, 'actor_id' => $f['cashier']->id])
+        ->assertUnprocessable()->assertJsonValidationErrors(['refund_amount', 'retained_amount', 'refund_confirmed', 'payment_method', 'actor_id']);
     $this->actingAs($f['cashier'])->postJson(route('pos.rentals.return', $rental), [...$base, 'items' => $f['payload']['items'], 'returned_at' => null, 'late_fee_settlement' => []])
         ->assertUnprocessable()->assertJsonValidationErrors(['returned_at', 'late_fee_settlement']);
     expect($rental->fresh()->status)->toBe('active')->and($rental->histories()->count())->toBe(1)
-        ->and($rental->payments()->count())->toBe(1)->and($f['product']->fresh()->rented_quantity)->toBe(2);
+        ->and($rental->payments()->count())->toBe(1)->and($f['product']->fresh()->rented_quantity)->toBe(0);
 });
 
 test('a stale actor cannot execute writes after password reset or promotion', function () {
@@ -101,8 +102,8 @@ test('a stale actor cannot execute writes after password reset or promotion', fu
     expect(fn () => app(RentalService::class)->create($stale, $f['payload']))->toThrow(AuthorizationException::class);
     expect(fn () => app(CustomerService::class)->createFromPos($stale, ['name' => 'Stale', 'phone' => '081222222222']))->toThrow(AuthorizationException::class);
     app(UserAccountService::class)->setAccess($f['owner'], $f['cashier'], true, true);
-    expect(fn () => app(CatalogService::class)->adjustStock($stale, $f['product'], 1, 'Stale privilege'))->toThrow(AuthorizationException::class);
-    expect(Rental::count())->toBe(0)->and(Customer::count())->toBe(1)->and($f['product']->fresh()->total_quantity)->toBe(10);
+    expect(fn () => app(CatalogService::class)->saveProduct($stale, ['name' => 'Stale privilege', 'is_active' => true], $f['product']))->toThrow(AuthorizationException::class);
+    expect(Rental::count())->toBe(0)->and(Customer::count())->toBe(1)->and($f['product']->fresh()->total_quantity)->toBe(0);
     app(RentalService::class)->create($f['cashier']->fresh(), $f['payload']);
     expect(Rental::count())->toBe(1);
 });
@@ -114,7 +115,7 @@ test('pos responses contain business fields but not credentials internal rental 
     $customer = $this->getJson(route('pos.customers.index'))->assertOk()->json('data.0');
     expect(array_keys($customer))->toBe(['ulid', 'name', 'phone']);
     $product = $this->getJson(route('pos.products.index'))->assertOk()->json('data.0');
-    expect(array_keys($product))->toBe(['ulid', 'name', 'rental_price', 'available_quantity']);
+    expect(array_keys($product))->toBe(['ulid', 'name', 'daily_rate_override', 'image_url']);
     $this->get(route('pos.rentals.show', $rental))->assertOk()->assertInertia(fn (Assert $p) => $p
         ->where('rental.ulid', $rental->ulid)->missing('rental.id')->missing('rental.customer_id')
         ->missing('rental.created_by')->missing('rental.request_hash')->missing('rental.request_id')

@@ -54,7 +54,7 @@ class CustomerService
             if ($customer->is_active !== $active) {
                 $before = $this->snapshot($customer);
                 $customer->forceFill(['is_active' => $active])->save();
-                $this->record($customer, $actor, $active ? 'activated' : 'deactivated', $before, $data['reason']);
+                $this->record($customer, $actor, $active ? 'activated' : 'deactivated', $before, ($data['reason'] ?? null));
             }
             return $customer;
         }, 3);

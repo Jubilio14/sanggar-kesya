@@ -17,7 +17,7 @@ class RevenueReportRequest extends FormRequest
     protected function prepareForValidation(): void
     {
         $today = CarbonImmutable::now('Asia/Jakarta');
-        $this->mergeIfMissing(['from' => $today->startOfMonth()->toDateString(), 'to' => $today->toDateString(), 'method' => 'all']);
+        $this->mergeIfMissing(['from' => $today->toDateString(), 'to' => $today->toDateString(), 'method' => 'all']);
     }
 
     public function rules(): array

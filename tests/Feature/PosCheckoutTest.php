@@ -12,8 +12,9 @@ function checkoutFixture(): array
 {
     $owner = User::factory()->create(['is_superadmin' => true]);
     $cashier = User::factory()->create();
+    \App\Models\RentalSetting::query()->update(['daily_rate' => 50000]); // Test fixture only.
     $customer = app(CustomerService::class)->save($owner, ['name' => 'Pelanggan', 'phone' => '081234567890']);
-    $product = app(CatalogService::class)->saveProduct($owner, ['name' => 'Kebaya', 'rental_price' => 50000, 'total_quantity' => 5, 'is_active' => true]);
+    $product = app(CatalogService::class)->saveProduct($owner, ['name' => 'Kebaya', 'is_active' => true]);
     $payload = [
         'request_id' => (string) Str::uuid(), 'customer_ulid' => $customer->ulid,
         'pickup_date' => '2026-12-16', 'due_date' => '2026-12-18',
@@ -54,13 +55,13 @@ test('checkout retry retains the original transaction and snapshot after a polic
     $rental = Rental::sole();
     app(RentalSettingService::class)->update($f['owner'], ['late_fee_enabled' => true, 'late_fee_mode' => 'item', 'late_fee_rate' => 10000, 'revision' => 1, 'reason' => 'Kebijakan baru']);
     $this->postJson(route('pos.rentals.store'), $f['payload'])->assertOk()->assertJsonPath('data.ulid', $rental->ulid)->assertJsonPath('data.late_fee_snapshot.revision', 1);
-    expect(Rental::count())->toBe(1)->and($f['product']->refresh()->rented_quantity)->toBe(2)->and($rental->histories()->count())->toBe(1);
+    expect(Rental::count())->toBe(1)->and($f['product']->refresh()->rented_quantity)->toBe(0)->and($rental->histories()->count())->toBe(1);
 });
 
-test('cashier checkout supports free sponsor rental with complete stock and audit record', function () {
+test('cashier checkout supports free sponsor rental with complete audit record and no stock mutation', function () {
     $f = checkoutFixture();
     $this->actingAs($f['cashier'])->postJson(route('pos.rentals.store'), [...$f['payload'], 'discount' => 200000, 'discount_reason' => 'Sponsor acara', 'payment_method' => null])
         ->assertCreated()->assertJsonPath('data.total_amount', 0)->assertJsonPath('data.payment_method_snapshot', null);
     $rental = Rental::sole();
-    expect($rental->histories()->sole()->after['discount_reason'])->toBe('Sponsor acara')->and($f['product']->refresh()->rented_quantity)->toBe(2);
+    expect($rental->histories()->sole()->after['discount_reason'])->toBe('Sponsor acara')->and($f['product']->refresh()->rented_quantity)->toBe(0);
 });

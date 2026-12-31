@@ -14,8 +14,9 @@ function managementFixture(): array
 {
     $owner = User::factory()->create(['is_superadmin' => true]);
     $cashier = User::factory()->create();
+    \App\Models\RentalSetting::query()->update(['daily_rate' => 50000]); // Test fixture only.
     $customer = app(CustomerService::class)->save($owner, ['name' => 'Pelanggan', 'phone' => '081234567890']);
-    $product = app(CatalogService::class)->saveProduct($owner, ['name' => 'Kebaya', 'rental_price' => 50000, 'total_quantity' => 5, 'is_active' => true]);
+    $product = app(CatalogService::class)->saveProduct($owner, ['name' => 'Kebaya', 'is_active' => true]);
     $payload = ['request_id' => (string) Str::uuid(), 'customer_ulid' => $customer->ulid, 'pickup_date' => '2026-12-16', 'due_date' => '2026-12-18', 'items' => [['product_ulid' => $product->ulid, 'quantity' => 2]], 'payment_method' => 'cash', 'expected_subtotal' => 200000, 'expected_policy_revision' => 1];
     $rental = app(RentalService::class)->create($cashier, $payload);
     return compact('owner', 'cashier', 'customer', 'product', 'payload', 'rental');
@@ -26,7 +27,7 @@ function managementEdit(array $f): array
 }
 function managementCancel(array $f): array
 {
-    return ['revision' => $f['rental']->histories()->max('id'), 'reason' => 'Batal', 'refund_confirmed' => true, 'stock_confirmed' => true, 'payment_method' => 'cash'];
+    return ['revision' => $f['rental']->histories()->max('id'), 'reason' => 'Batal', 'no_refund_confirmed' => true, 'stock_confirmed' => true];
 }
 
 test('cashier can search and open transaction details but cannot edit or cancel', function () {
@@ -37,6 +38,25 @@ test('cashier can search and open transaction details but cannot edit or cancel'
     $this->postJson(route('pos.rentals.cancel', $f['rental']), managementCancel($f))->assertForbidden();
 });
 
+test('printed receipt numbers uniquely identify transactions and remain searchable after correction', function () {
+    $f = managementFixture();
+    $rental = $f['rental'];
+    $other = app(RentalService::class)->create($f['cashier'], [...$f['payload'], 'request_id' => (string) Str::uuid()]);
+    $number = $rental->receiptNumber();
+    expect($number)->toBe('SK-'.str_pad((string) $rental->id, 6, '0', STR_PAD_LEFT))->not->toBe($other->receiptNumber());
+    expect(\App\Models\Rental::idFromReceiptNumber($number))->toBe($rental->id)
+        ->and(\App\Models\Rental::idFromReceiptNumber('SK-999999999999999999999999'))->toBeNull()
+        ->and(\App\Models\Rental::idFromReceiptNumber('SK-000000'))->toBeNull();
+    $updated = app(RentalManagementService::class)->update($f['owner'], $rental, managementEdit($f));
+    expect($updated->receiptNumber())->toBe($number);
+    $this->actingAs($f['cashier']);
+    foreach ([$number, strtolower($number), '#'.$number, $rental->ulid] as $search) {
+        $this->get(route('pos.rentals.index', compact('search')))->assertOk()->assertInertia(fn (Assert $p) => $p
+            ->where('rows.total', 1)->where('rows.data.0.ulid', $rental->ulid)->where('rows.data.0.receipt_number', $number));
+    }
+    $this->get(route('pos.rentals.show', $rental))->assertOk()->assertInertia(fn (Assert $p) => $p->where('rental.receipt_number', $number));
+});
+
 test('repeated corrections append independent history and reject stale revisions', function () {
     $f = managementFixture(); $service = app(RentalManagementService::class);
     $old = managementEdit($f); $service->update($f['owner'], $f['rental'], $old);
@@ -45,32 +65,49 @@ test('repeated corrections append independent history and reject stale revisions
     expect(fn () => $service->update($f['owner'], $f['rental'], $old))->toThrow(ValidationException::class);
 });
 
-test('editing quantity and dates reconciles stock and preserves original unit price and policy', function () {
+test('editing quantity and dates preserves original unit price and policy', function () {
     $f = managementFixture();
-    app(CatalogService::class)->saveProduct($f['owner'], ['name' => 'Kebaya baru', 'rental_price' => 90000, 'is_active' => true], $f['product']);
+    app(CatalogService::class)->saveProduct($f['owner'], ['name' => 'Kebaya baru', 'is_active' => true], $f['product']);
     $payload = [...managementEdit($f), 'due_date' => '2026-12-20', 'items' => [['product_ulid' => $f['product']->ulid, 'quantity' => 1]]];
     $updated = app(RentalManagementService::class)->update($f['owner'], $f['rental'], $payload);
-    expect($updated->items->sole()->unit_price)->toBe(50000)->and($updated->items->sole()->product_snapshot['name'])->toBe('Kebaya')->and($updated->billable_days)->toBe(4)->and($updated->total_amount)->toBe(200000)->and($updated->late_fee_snapshot)->toEqual($f['rental']->late_fee_snapshot)->and($f['product']->refresh()->rented_quantity)->toBe(1);
+    expect($updated->items->sole()->unit_price)->toBe(50000)->and($updated->items->sole()->product_snapshot['name'])->toBe('Kebaya')->and($updated->billable_days)->toBe(4)->and($updated->total_amount)->toBe(200000)->and($updated->late_fee_snapshot)->toEqual($f['rental']->late_fee_snapshot)->and($f['product']->refresh()->rented_quantity)->toBe(0);
 });
 
-test('edit without confirmed payment adjustment rolls back stock and all audit records', function () {
+test('edit without confirmed payment adjustment leaves rental and history unchanged', function () {
     $f = managementFixture(); $count = $f['product']->histories()->count();
     $payload = [...managementEdit($f), 'items' => [['product_ulid' => $f['product']->ulid, 'quantity' => 1]]];
     expect(fn () => app(RentalManagementService::class)->update($f['owner'], $f['rental'], $payload))->toThrow(ValidationException::class);
-    expect($f['product']->refresh()->rented_quantity)->toBe(2)->and($f['product']->histories()->count())->toBe($count)->and($f['rental']->histories()->count())->toBe(1);
+    expect($f['product']->refresh()->rented_quantity)->toBe(0)->and($f['product']->histories()->count())->toBe($count)->and($f['rental']->histories()->count())->toBe(1);
 });
 
-test('paid cancellation requires physical stock and refund confirmation and releases allocation once', function () {
+test('paid cancellation requires physical and no-refund confirmation and retains payment', function () {
     $f = managementFixture(); $service = app(RentalManagementService::class); $payload = managementCancel($f);
-    expect(fn () => $service->cancel($f['owner'], $f['rental'], [...$payload, 'refund_confirmed' => false]))->toThrow(ValidationException::class);
+    expect(fn () => $service->cancel($f['owner'], $f['rental'], [...$payload, 'no_refund_confirmed' => false]))->toThrow(ValidationException::class);
     expect(fn () => $service->cancel($f['owner'], $f['rental'], [...$payload, 'stock_confirmed' => false]))->toThrow(ValidationException::class);
+    // A cached client must not submit the previous refund-confirmed workflow.
+    $legacy = [...$payload, 'refund_confirmed' => true, 'payment_method' => 'cash'];
+    unset($legacy['no_refund_confirmed']);
+    expect(fn () => $service->cancel($f['owner'], $f['rental'], $legacy))->toThrow(ValidationException::class);
     $r = $service->cancel($f['owner'], $f['rental'], $payload);
-    expect($r->status)->toBe('cancelled')->and($r->items->count())->toBe(1)->and($r->total_amount)->toBe(200000)->and($r->histories()->latest('id')->first()->after['refund_amount'])->toBe(200000)->and($f['product']->refresh()->rented_quantity)->toBe(0);
+    expect($r->status)->toBe('cancelled')->and($r->items->count())->toBe(1)->and($r->total_amount)->toBe(200000)->and($r->histories()->latest('id')->first()->after['retained_amount'])->toBe(200000)->and($r->payments()->count())->toBe(1)->and((int) $r->payments()->sum('amount'))->toBe(200000)->and($f['product']->refresh()->rented_quantity)->toBe(0);
     expect(fn () => $service->cancel($f['owner'], $r, managementCancel($f)))->toThrow(ValidationException::class);
     expect($f['product']->refresh()->rented_quantity)->toBe(0)->and($r->histories()->count())->toBe(2);
 });
 
-test('cancellation rolls back stock and status if rental history insert fails', function () {
+test('cancellation of a free rental creates no cash movement', function () {
+    $f = managementFixture();
+    $free = app(RentalService::class)->create($f['cashier'], [...$f['payload'],
+        'request_id' => (string) Str::uuid(), 'discount' => 200000, 'discount_reason' => 'Gratis', 'payment_method' => null,
+    ]);
+    $f['rental'] = $free;
+    $cancelled = app(RentalManagementService::class)->cancel($f['owner'], $free, managementCancel($f));
+    expect($cancelled->status)->toBe('cancelled')->and($cancelled->total_amount)->toBe(0)
+        ->and($cancelled->payments()->count())->toBe(0)
+        ->and($cancelled->histories()->latest('id')->first()->after['retained_amount'])->toBe(0);
+    expect(app(\App\Services\BusinessIntegrityQueryService::class)->discrepancies()['payment_balances'])->toBe(0);
+});
+
+test('cancellation rolls back status if rental history insert fails', function () {
     $f = managementFixture(); $count = $f['product']->histories()->count();
     RentalHistory::creating(fn () => throw new RuntimeException('Audit failure'));
     try {
@@ -78,7 +115,7 @@ test('cancellation rolls back stock and status if rental history insert fails', 
     } finally {
         \Illuminate\Support\Facades\Event::forget('eloquent.creating: '.RentalHistory::class);
     }
-    expect($f['rental']->refresh()->status)->toBe('active')->and($f['product']->refresh()->rented_quantity)->toBe(2)->and($f['product']->histories()->count())->toBe($count);
+    expect($f['rental']->refresh()->status)->toBe('active')->and($f['product']->refresh()->rented_quantity)->toBe(0)->and($f['product']->histories()->count())->toBe($count);
 });
 
 test('initial payment is recorded once and checkout retries do not duplicate receipts', function () {
@@ -124,20 +161,21 @@ test('free rental can become paid and then free without erasing cash history', f
     expect($freeAgain->total_amount)->toBe(0)->and($freeAgain->payments()->count())->toBe(2)->and((int) $freeAgain->payments()->sum('amount'))->toBe(0);
 });
 
-test('cancellation refunds only current balance once and preserves ledger records', function () {
+test('cancellation after a correction retains only the current paid balance and preserves the refund history', function () {
     $f = managementFixture(); $service = app(RentalManagementService::class);
     $service->update($f['owner'], $f['rental'], [...managementEdit($f), 'discount' => 50000, 'discount_reason' => 'Diskon', 'expected_total' => 150000, 'payment_confirmed' => true, 'payment_method' => 'transfer']);
     $payload = managementCancel($f);
     $cancelled = $service->cancel($f['owner'], $f['rental'], $payload);
-    expect($cancelled->total_amount)->toBe(150000)->and($cancelled->payments()->orderBy('id')->pluck('amount')->all())->toBe([200000, -50000, -150000])->and((int) $cancelled->payments()->sum('amount'))->toBe(0);
+    expect($cancelled->total_amount)->toBe(150000)->and($cancelled->payments()->orderBy('id')->pluck('amount')->all())->toBe([200000, -50000])->and((int) $cancelled->payments()->sum('amount'))->toBe(150000)->and($cancelled->histories()->latest('id')->first()->after['retained_amount'])->toBe(150000);
     expect(fn () => $service->cancel($f['owner'], $cancelled, $payload))->toThrow(ValidationException::class);
     $payment = $cancelled->payments()->first();
     expect(fn () => $payment->update(['amount' => 1]))->toThrow(LogicException::class);
     expect(fn () => $payment->delete())->toThrow(LogicException::class);
-    expect($cancelled->payments()->count())->toBe(3);
+    expect($cancelled->payments()->count())->toBe(2);
+    expect(app(\App\Services\BusinessIntegrityQueryService::class)->discrepancies()['payment_balances'])->toBe(0);
 });
 
-test('ledger insert failure rolls back correction stock and rental history', function () {
+test('ledger insert failure rolls back correction and rental history', function () {
     $f = managementFixture(); $count = $f['product']->histories()->count();
     \App\Models\RentalPayment::creating(fn () => throw new RuntimeException('Ledger failure'));
     try {
@@ -145,17 +183,13 @@ test('ledger insert failure rolls back correction stock and rental history', fun
     } finally {
         \Illuminate\Support\Facades\Event::forget('eloquent.creating: '.\App\Models\RentalPayment::class);
     }
-    expect($f['rental']->refresh()->total_amount)->toBe(200000)->and($f['rental']->histories()->count())->toBe(1)->and($f['rental']->payments()->count())->toBe(1)->and($f['product']->refresh()->rented_quantity)->toBe(2)->and($f['product']->histories()->count())->toBe($count);
+    expect($f['rental']->refresh()->total_amount)->toBe(200000)->and($f['rental']->histories()->count())->toBe(1)->and($f['rental']->payments()->count())->toBe(1)->and($f['product']->refresh()->rented_quantity)->toBe(0)->and($f['product']->histories()->count())->toBe($count);
 });
 
 test('legacy ledger import retains original dates actors and leaves unrecorded refund method unknown', function () {
-    $f = managementFixture();
-    $cancelled = app(RentalManagementService::class)->cancel($f['owner'], $f['rental'], managementCancel($f));
-    // Test database only: simulate the pre-upgrade schema's absence of ledger records.
-    \Illuminate\Support\Facades\DB::table('rental_payments')->where('rental_id', $cancelled->id)->delete();
-    $migration = require database_path('migrations/2026_12_16_000007_create_rental_payments.php');
-    $import = new ReflectionMethod($migration, 'legacyEntries');
-    $import->invoke($migration, false); $import->invoke($migration, true);
+    $f = kesyaLegacyRentalFixture(fn () => managementFixture(),
+        fn ($f) => kesyaHistoricalCancellation($f, false));
+    $cancelled = $f['rental']->refresh();
     $entries = $cancelled->payments()->orderBy('id')->get();
     expect($entries->pluck('amount')->all())->toBe([200000, -200000])->and($entries[0]->imported)->toBeTrue()
         ->and($entries[0]->actor_id)->toBe($f['cashier']->id)->and($entries[0]->created_at->toDateTimeString())->toBe($cancelled->paid_at->toDateTimeString())
@@ -163,7 +197,7 @@ test('legacy ledger import retains original dates actors and leaves unrecorded r
         ->and($cancelled->histories()->count())->toBe(2);
 });
 
-test('checkout ledger failure rolls back rental inventory and both audit histories', function () {
+test('checkout ledger failure rolls back rental and leaves master untouched', function () {
     $f = managementFixture();
     $count = $f['product']->histories()->count();
     \App\Models\RentalPayment::creating(fn () => throw new RuntimeException('Ledger failure'));
@@ -173,5 +207,48 @@ test('checkout ledger failure rolls back rental inventory and both audit histori
         \Illuminate\Support\Facades\Event::forget('eloquent.creating: '.\App\Models\RentalPayment::class);
     }
     expect(\App\Models\Rental::count())->toBe(1)->and(\App\Models\RentalPayment::count())->toBe(1)->and(RentalHistory::count())->toBe(1)
-        ->and($f['product']->refresh()->rented_quantity)->toBe(2)->and($f['product']->histories()->count())->toBe($count);
+        ->and($f['product']->refresh()->rented_quantity)->toBe(0)->and($f['product']->histories()->count())->toBe($count);
+});
+
+test('correction and cancellation accept absent reasons without bypassing cash confirmations', function () {
+    $f = managementFixture();
+    $service = app(RentalManagementService::class);
+    $payload = [...managementEdit($f), 'due_date' => '2026-12-19', 'expected_total' => 300000, 'payment_confirmed' => true, 'payment_method' => 'transfer'];
+    unset($payload['reason']);
+    expect(fn () => $service->update($f['owner'], $f['rental'], [...$payload, 'payment_confirmed' => false]))->toThrow(ValidationException::class);
+    $service->update($f['owner'], $f['rental'], $payload);
+    expect($f['rental']->histories()->latest('id')->first()->reason)->toBeNull()
+        ->and($f['rental']->payments()->latest('id')->first()->reason)->toBeNull()
+        ->and((int) $f['rental']->payments()->sum('amount'))->toBe(300000);
+    $payload = [...managementCancel($f), 'reason' => '  '];
+    $service->cancel($f['owner'], $f['rental'], $payload);
+    expect($f['rental']->refresh()->status)->toBe('cancelled')
+        ->and($f['rental']->histories()->latest('id')->first()->reason)->toBeNull()
+        ->and((int) $f['rental']->payments()->sum('amount'))->toBe(300000);
+});
+
+test('admin history uses shared rental data but is restricted to superadmin', function () {
+    $f = managementFixture();
+    $url = route('admin.rentals.index', [
+        'search' => $f['rental']->receiptNumber(), 'status' => 'active',
+        'detail' => $f['rental']->ulid, 'view' => 'returns', 'mode' => 'return',
+    ]);
+    $this->actingAs($f['cashier'])->get($url)->assertForbidden();
+    $this->actingAs($f['owner'])->get($url)->assertOk()->assertInertia(fn (Assert $p) => $p
+        ->component('admin/rentals/Index')
+        ->where('filters.view', 'history')->where('filters.status', 'active')
+        ->where('detail_mode', 'detail')->where('rows.total', 1)
+        ->where('selected_detail.rental.ulid', $f['rental']->ulid)
+        ->where('selected_detail.payments.total', 1));
+});
+
+test('admin correction returns to admin history and keeps list filters', function () {
+    $f = managementFixture();
+    $this->actingAs($f['owner'])->post(route('pos.rentals.cancel', [
+        'rental' => $f['rental'], 'workspace' => 'admin-rentals',
+        'list_search' => 'Pelanggan', 'list_view' => 'history', 'list_per_page' => 25,
+    ]), managementCancel($f))->assertRedirect(route('admin.rentals.index', [
+        'search' => 'Pelanggan', 'per_page' => 25, 'view' => 'history',
+    ]));
+    expect($f['rental']->refresh()->status)->toBe('cancelled');
 });

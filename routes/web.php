@@ -13,6 +13,7 @@ use App\Http\Controllers\WorkspaceController;
 use App\Http\Controllers\SessionStatusController;
 use App\Http\Controllers\Pos\PosCustomerController;
 use App\Http\Controllers\Pos\RentalController;
+use App\Http\Controllers\Pos\ProductImageController;
 use App\Http\Controllers\Pos\RentalManagementController;
 use App\Http\Controllers\Pos\RentalReturnController;
 use App\Http\Controllers\Pos\RentalMonitoringController;
@@ -31,7 +32,6 @@ Route::middleware('auth')->group(function () {
         Route::get('catalog', [CatalogController::class, 'index'])->name('catalog.index');
         Route::post('products', [CatalogController::class, 'storeProduct'])->name('products.store');
         Route::patch('products/{product}', [CatalogController::class, 'updateProduct'])->name('products.update');
-        Route::post('products/{product}/stock', [CatalogController::class, 'stock'])->name('products.stock');
         Route::get('products/{product}/history', [CatalogController::class, 'productHistory'])->name('products.history');
         Route::get('customers', [CustomerController::class, 'index'])->name('customers.index');
         Route::post('customers', [CustomerController::class, 'store'])->name('customers.store');
@@ -48,6 +48,7 @@ Route::middleware('auth')->group(function () {
         Route::patch('payment-methods/{paymentMethod}', [PaymentMethodController::class, 'update'])->name('payment-methods.update');
         Route::patch('payment-methods/{paymentMethod}/status', [PaymentMethodController::class, 'status'])->name('payment-methods.status');
         Route::get('revenue-report', [RevenueReportController::class, 'index'])->name('revenue-report.index');
+        Route::get('rentals', [RentalManagementController::class, 'adminIndex'])->name('rentals.index');
         Route::get('revenue-report/export', [RevenueReportController::class, 'export'])->middleware('throttle:report-export')->name('revenue-report.export');
         Route::get('users', [UserController::class, 'index'])->name('users.index');
         Route::post('users', [UserController::class, 'store'])->name('users.store');
@@ -62,6 +63,7 @@ Route::middleware('auth')->group(function () {
         Route::get('customers', [PosCustomerController::class, 'index'])->middleware('throttle:pos-search')->name('customers.index');
         Route::post('customers', [PosCustomerController::class, 'store'])->middleware('throttle:pos-customer-create')->name('customers.store');
         Route::get('products', [RentalController::class, 'products'])->middleware('throttle:pos-search')->name('products.index');
+        Route::get('products/{product}/image', ProductImageController::class)->name('products.image');
         Route::get('payment-methods', [RentalController::class, 'paymentMethods'])->name('payment-methods.index');
         Route::get('late-fee-policy', [RentalController::class, 'lateFeePolicy'])->name('late-fee-policy.show');
         Route::get('printer', [PrinterController::class, 'show'])->name('printer.show');
@@ -72,6 +74,7 @@ Route::middleware('auth')->group(function () {
         Route::get('rentals/{rental}/receipt', [RentalReceiptController::class, 'show'])->name('rentals.receipt');
         Route::get('rentals/{rental}', [RentalManagementController::class, 'show'])->name('rentals.show');
         Route::patch('rentals/{rental}', [RentalManagementController::class, 'update'])->middleware(['superadmin', 'throttle:pos-correction'])->name('rentals.update');
+        Route::post('rentals/{rental}/settle', [RentalReturnController::class, 'settle'])->middleware('throttle:pos-return')->name('rentals.settle');
         Route::post('rentals/{rental}/return', [RentalReturnController::class, 'store'])->middleware('throttle:pos-return')->name('rentals.return');
         Route::post('rentals/{rental}/cancel', [RentalManagementController::class, 'cancel'])->middleware(['superadmin', 'throttle:pos-correction'])->name('rentals.cancel');
     });

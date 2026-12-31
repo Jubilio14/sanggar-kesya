@@ -22,6 +22,18 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        // Only the dedicated reverse-proxy network may set forwarded request metadata.
+        // The production Compose file passes this as a real process environment variable.
+        $proxyNetworks = getenv('KESYA_TRUSTED_PROXIES');
+        if (is_string($proxyNetworks) && trim($proxyNetworks) !== '') {
+            $middleware->trustProxies(
+                at: array_values(array_filter(array_map('trim', explode(',', $proxyNetworks)))),
+                headers: Request::HEADER_X_FORWARDED_FOR
+                    | Request::HEADER_X_FORWARDED_PROTO
+                    | Request::HEADER_X_FORWARDED_PORT,
+            );
+        }
+
         $middleware->alias(['superadmin' => EnsureSuperadmin::class]);
         $middleware->append(ProtectWebResponses::class);
         $middleware->prependToPriorityList(ThrottleRequests::class, EnsureActiveUser::class);

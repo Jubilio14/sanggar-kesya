@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BlePrinter, defaults, encodeReceipt, normalizePreferences, savePreferences, loadPreferences, preferenceKey } from '../../public/js/thermal-printer.js';
+import { BlePrinter, defaults, encodeReceipt, normalizePreferences, savePreferences, loadPreferences, preferenceKey } from '../../resources/js/lib/thermal-printer.js';
 
 const service = '0000ffe0-0000-1000-8000-00805f9b34fb';
 const characteristic = '0000ffe1-0000-1000-8000-00805f9b34fb';

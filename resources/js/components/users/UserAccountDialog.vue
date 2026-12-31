@@ -1,6 +1,9 @@
 <script setup lang="ts">
-import { Head, Link, useForm } from "@inertiajs/vue3";
-import { computed, ref, watch } from "vue";
+import type { PageMeta } from "@/lib/pagination";
+import PageControls from "@/components/shared/PageControls.vue";
+import ScrollRegion from "@/components/shared/ScrollRegion.vue";
+import { useForm } from "@inertiajs/vue3";
+import { computed, nextTick, ref, watch } from "vue";
 import { toast } from "vue-sonner";
 import {
     Dialog,
@@ -14,17 +17,10 @@ import InputError from "@/components/InputError.vue";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { dashboard } from "@/routes/admin";
-import { access, index, password, update } from "@/routes/admin/users";
+import { access, password, update } from "@/routes/admin/users";
 
-defineOptions({
-    layout: {
-        breadcrumbs: [
-            { title: "Admin Panel", href: dashboard() },
-            { title: "Manajemen Pengguna", href: index() },
-        ],
-    },
-});
+import { ArrowLeft, ChevronRight, History as HistoryIcon, KeyRound, Pencil, ShieldCheck } from '@lucide/vue';
+import { getInitials } from '@/composables/useInitials';
 
 type Account = {
     ulid: string;
@@ -49,7 +45,8 @@ type History = {
 const props = defineProps<{
     account: Account;
     isSelf: boolean;
-    histories: {
+    context: { search: string; status: string; page: number; per_page: number };
+    histories: PageMeta & {
         data: History[];
         current_page: number;
         last_page: number;
@@ -57,6 +54,10 @@ const props = defineProps<{
         next_page_url: string | null;
     };
 }>();
+const emit = defineEmits<{ close: [] }>();
+type Panel = 'overview' | 'identity' | 'access' | 'password' | 'history';
+const panel = ref<Panel>('overview');
+const heading = ref<HTMLElement>();
 const identity = useForm({
     name: props.account.name,
     username: props.account.username,
@@ -114,35 +115,60 @@ watch(
     },
 );
 const confirmAction = ref<"access" | "password" | null>(null);
+const busy = computed(() => identity.processing || privileges.processing || credentials.processing);
+const title = computed(() => confirmAction.value ? (confirmAction.value === 'access' ? 'Konfirmasi perubahan akses' : 'Konfirmasi reset password') :
+    ({ overview: 'Detail akun', identity: 'Edit identitas', access: 'Status & hak akses', password: 'Reset password', history: 'Riwayat perubahan' }[panel.value]));
+function go(next: Panel) {
+    if (busy.value) return;
+    confirmAction.value = null;
+    identity.resetAndClearErrors();
+    privileges.resetAndClearErrors();
+    credentials.resetAndClearErrors();
+    panel.value = next;
+}
+function close() { if (!busy.value) { go('overview'); emit('close'); } }
+watch([panel, confirmAction], async () => {
+    await nextTick();
+    heading.value?.focus({ preventScroll: true });
+});
+
 function saveIdentity() {
-    identity.patch(update({ user: props.account.ulid }).url, {
+    if (busy.value) return;
+    identity.patch(update({ user: props.account.ulid }, { query: props.context }).url, {
         preserveScroll: true,
         errorBag: "identity",
+        onSuccess: () => { panel.value = "overview"; },
         onError: () => toast.error("Periksa kembali identitas akun."),
     });
 }
 function saveAccess() {
+    if (busy.value) return;
     if (!accessChanged.value) return;
     confirmAction.value = "access";
 }
 function submitAccess() {
+    if (busy.value) return;
     confirmAction.value = null;
-    privileges.patch(access({ user: props.account.ulid }).url, {
+    privileges.patch(access({ user: props.account.ulid }, { query: props.context }).url, {
         preserveScroll: true,
         errorBag: "access",
+        onSuccess: () => { panel.value = "overview"; },
         onError: () =>
             toast.error("Perubahan akses gagal. Periksa pesan validasi."),
         onFinish: () => privileges.reset("current_password"),
     });
 }
 function resetPassword() {
+    if (busy.value) return;
     confirmAction.value = "password";
 }
 function submitPassword() {
+    if (busy.value) return;
     confirmAction.value = null;
-    credentials.put(password({ user: props.account.ulid }).url, {
+    credentials.put(password({ user: props.account.ulid }, { query: props.context }).url, {
         preserveScroll: true,
         errorBag: "password",
+        onSuccess: () => { panel.value = "overview"; },
         onError: () =>
             toast.error("Reset password gagal. Periksa pesan validasi."),
         onFinish: () => credentials.reset(),
@@ -178,26 +204,45 @@ function date(value: string) {
 </script>
 
 <template>
-    <Head :title="`Detail akun - ${account.name}`" />
-    <main :key="account.ulid" class="space-y-5 p-4 sm:p-6">
-        <Link :href="index()" class="text-sm underline"
-            >Kembali ke daftar akun</Link
-        >
-        <div>
-            <h1 class="text-xl font-semibold break-words">
-                {{ account.name }}
-            </h1>
-            <p class="text-sm text-muted-foreground">
-                @{{ account.username }} ·
-                {{ account.is_superadmin ? "Superadmin" : "Kasir" }} ·
-                {{ account.is_active ? "Aktif" : "Nonaktif"
-                }}<span v-if="isSelf"> · Akun Anda</span>
-            </p>
-        </div>
-        <div class="grid items-start gap-4 lg:grid-cols-2">
-            <section class="space-y-3 rounded border p-4">
-                <h2 class="font-semibold">Identitas akun</h2>
-                <form class="space-y-3" @submit.prevent="saveIdentity">
+    <Dialog :open="true" @update:open="value => { if (!value) close() }">
+        <DialogContent class="flex max-h-[min(90dvh,48rem)] flex-col overflow-hidden sm:max-w-[34rem]" :show-close-button="!busy"
+            @escape-key-down="event => { if (busy) event.preventDefault() }"
+            @interact-outside="event => { if (busy) event.preventDefault() }">
+            <DialogHeader class="shrink-0 pr-6">
+                <button v-if="panel !== 'overview' || confirmAction" type="button" :disabled="busy" class="mb-1 inline-flex w-fit items-center gap-1.5 text-xs font-medium text-primary hover:underline" @click="confirmAction ? confirmAction = null : go('overview')"><ArrowLeft class="size-3.5" /> Kembali</button>
+                <DialogTitle><span ref="heading" tabindex="-1" class="outline-none">{{ title }}</span></DialogTitle>
+                <DialogDescription>{{ panel === 'overview' ? 'Informasi dan pengaturan akun pengguna.' : account.name + ' · @' + account.username }}</DialogDescription>
+            </DialogHeader>
+            <ScrollRegion label="Detail pengguna" viewport-class="max-h-[min(65dvh,36rem)]" :reset-key="panel + ':' + (confirmAction ?? '')">
+                <div class="space-y-4 p-0.5">
+                    <template v-if="confirmAction">
+                        <p class="rounded-lg border bg-muted/40 p-4 text-sm">Tindakan ini akan mencabut sesi login lama akun <strong>@{{ account.username }}</strong>. {{ confirmAction === 'access' ? 'Pastikan status dan hak akses sudah benar.' : 'Pengguna harus masuk menggunakan password baru.' }}</p>
+                        <div class="flex justify-end gap-2">
+                            <Button type="button" variant="outline" @click="confirmAction = null">Batal</Button>
+                            <Button type="button" @click="confirmAction === 'access' ? submitAccess() : submitPassword()">Ya, konfirmasi</Button>
+                        </div>
+                    </template>
+                    <template v-else-if="panel === 'overview'">
+                        <div class="flex min-w-0 items-center gap-3 rounded-xl border bg-background/60 p-4">
+                            <div class="grid size-14 shrink-0 place-items-center rounded-full bg-accent text-lg font-semibold text-primary" aria-hidden="true">{{ getInitials(account.name) }}</div>
+                            <div class="min-w-0 flex-1">
+                                <h2 class="text-lg font-semibold [overflow-wrap:anywhere]">{{ account.name }} <span v-if="isSelf" class="text-xs font-normal text-muted-foreground">(Anda)</span></h2>
+                                <p class="text-sm text-muted-foreground [overflow-wrap:anywhere]">@{{ account.username }}</p>
+                                <div class="mt-2 flex flex-wrap items-center gap-2 text-xs">
+                                    <span class="rounded-md border px-2 py-1 font-medium" :class="account.is_superadmin ? 'bg-accent text-primary' : 'bg-card'">{{ account.is_superadmin ? 'Superadmin' : 'Kasir' }}</span>
+                                    <span class="inline-flex items-center gap-1.5 font-medium" :class="account.is_active ? 'text-green-700 dark:text-green-400' : 'text-muted-foreground'"><span class="size-1.5 rounded-full bg-current" />{{ account.is_active ? 'Aktif' : 'Nonaktif' }}</span>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="divide-y rounded-xl border">
+                            <button type="button" class="flex w-full cursor-pointer items-center gap-3 px-3 py-3.5 text-left hover:bg-muted/40" @click="go('identity')"><Pencil class="size-4 shrink-0 text-primary" /><span class="flex-1 text-sm font-medium">Edit identitas</span><ChevronRight class="size-4 text-muted-foreground" /></button>
+                            <button v-if="!isSelf" type="button" class="flex w-full cursor-pointer items-center gap-3 px-3 py-3.5 text-left hover:bg-muted/40" @click="go('access')"><ShieldCheck class="size-4 shrink-0 text-primary" /><span class="flex-1 text-sm font-medium">Status & hak akses</span><ChevronRight class="size-4 text-muted-foreground" /></button>
+                            <button v-if="!isSelf" type="button" class="flex w-full cursor-pointer items-center gap-3 px-3 py-3.5 text-left hover:bg-muted/40" @click="go('password')"><KeyRound class="size-4 shrink-0 text-primary" /><span class="flex-1 text-sm font-medium">Reset password</span><ChevronRight class="size-4 text-muted-foreground" /></button>
+                            <button type="button" class="flex w-full cursor-pointer items-center gap-3 px-3 py-3.5 text-left hover:bg-muted/40" @click="go('history')"><HistoryIcon class="size-4 shrink-0 text-primary" /><span class="flex-1 text-sm font-medium">Riwayat ({{ histories.total }})</span><ChevronRight class="size-4 text-muted-foreground" /></button>
+                        </div>
+                        <p v-if="isSelf" class="text-xs text-muted-foreground">Hak akses akun sendiri tidak dapat diubah. Ubah password melalui pengaturan akun pribadi.</p>
+                    </template>
+                    <template v-else-if="panel === 'identity'"><form class="space-y-3" @submit.prevent="saveIdentity"><fieldset :disabled="busy" class="space-y-3 disabled:opacity-70">
                     <div class="grid gap-1">
                         <Label for="edit-name" required>Nama</Label
                         ><Input
@@ -221,14 +266,8 @@ function date(value: string) {
                     <Button :disabled="identity.processing || !identity.isDirty"
                         >Simpan identitas</Button
                     >
-                </form>
-            </section>
-            <section class="space-y-3 rounded border p-4">
-                <h2 class="font-semibold">Status & hak akses</h2>
-                <p v-if="isSelf" class="text-sm text-muted-foreground">
-                    Anda tidak dapat mengubah hak akses sendiri dari panel ini.
-                </p>
-                <form v-else class="space-y-3" @submit.prevent="saveAccess">
+                </fieldset></form></template>
+                    <template v-else-if="panel === 'access' && !isSelf"><form  class="space-y-3" @submit.prevent="saveAccess"><fieldset :disabled="busy" class="space-y-3 disabled:opacity-70">
                     <label class="flex items-center gap-2 text-sm"
                         ><input
                             v-model="privileges.is_active"
@@ -262,19 +301,12 @@ function date(value: string) {
                     <Button :disabled="privileges.processing || !accessChanged"
                         >Simpan akses</Button
                     >
-                </form>
-            </section>
-            <section class="space-y-3 rounded border p-4 lg:col-span-2">
-                <h2 class="font-semibold">Reset password</h2>
-                <p v-if="isSelf" class="text-sm text-muted-foreground">
-                    Gunakan pengaturan keamanan akun pribadi untuk mengganti
-                    password Anda.
-                </p>
-                <form
-                    v-else
-                    class="max-w-xl space-y-3"
+                </fieldset></form></template>
+                    <template v-else-if="panel === 'password' && !isSelf"><form
+
+                    class="space-y-3"
                     @submit.prevent="resetPassword"
-                >
+                ><fieldset :disabled="busy" class="space-y-3 disabled:opacity-70">
                     <div class="grid gap-1">
                         <Label for="reset-current" required
                             >Password Anda (Superadmin)</Label
@@ -332,21 +364,17 @@ function date(value: string) {
                         "
                         >Reset password</Button
                     >
-                </form>
-            </section>
-        </div>
-        <section class="space-y-3 rounded border p-4">
-            <h2 class="font-semibold">Riwayat perubahan</h2>
-            <p
+                </fieldset></form></template>
+                    <template v-else-if="panel === 'history'"><p
                 v-if="!histories.data.length"
                 class="text-sm text-muted-foreground"
             >
                 Belum ada riwayat.
             </p>
-            <article
+            <ScrollRegion viewport-class="max-h-[min(39dvh,20rem)]" label="Riwayat" :reset-key="histories.current_page + ':' + histories.per_page"><div class="space-y-2"><article
                 v-for="history in histories.data"
                 :key="history.id"
-                class="space-y-2 border-t pt-3 text-sm"
+                class="space-y-2 rounded-lg border bg-background/60 p-3 text-sm"
             >
                 <div class="flex flex-wrap justify-between gap-2">
                     <strong>{{
@@ -381,66 +409,12 @@ function date(value: string) {
                         {{ valueOf(history.after, field.key) }}
                     </div></template
                 >
-            </article>
-            <div
-                class="flex flex-wrap items-center justify-between gap-2 text-sm"
-            >
-                <span
-                    >Halaman {{ histories.current_page }} /
-                    {{ histories.last_page }}</span
-                >
-                <div class="flex gap-3">
-                    <Link
-                        v-if="histories.prev_page_url"
-                        :href="histories.prev_page_url"
-                        class="underline"
-                        >Sebelumnya</Link
-                    ><Link
-                        v-if="histories.next_page_url"
-                        :href="histories.next_page_url"
-                        class="underline"
-                        >Berikutnya</Link
-                    >
+            </article></div></ScrollRegion>
+            <PageControls compact :page="histories" label="riwayat" page-key="history_page" />
+        </template>
                 </div>
-            </div>
-        </section>
-    </main>
-    <Dialog
-        :open="confirmAction !== null"
-        @update:open="
-            (open) => {
-                if (!open) confirmAction = null;
-            }
-        "
-    >
-        <DialogContent class="max-h-[85dvh] overflow-y-auto">
-            <DialogHeader
-                ><DialogTitle>{{
-                    confirmAction === "access"
-                        ? "Konfirmasi perubahan akses"
-                        : "Konfirmasi reset password"
-                }}</DialogTitle
-                ><DialogDescription
-                    >Tindakan ini akan mencabut sesi login lama akun
-                    {{ account.username }}.</DialogDescription
-                ></DialogHeader
-            >
-            <DialogFooter
-                ><Button
-                    type="button"
-                    variant="outline"
-                    @click="confirmAction = null"
-                    >Batal</Button
-                ><Button
-                    type="button"
-                    @click="
-                        confirmAction === 'access'
-                            ? submitAccess()
-                            : submitPassword()
-                    "
-                    >Ya, konfirmasi</Button
-                ></DialogFooter
-            >
+            </ScrollRegion>
+            <DialogFooter v-if="panel === 'overview'" class="shrink-0"><Button variant="outline" type="button" @click="close">Tutup</Button></DialogFooter>
         </DialogContent>
     </Dialog>
 </template>

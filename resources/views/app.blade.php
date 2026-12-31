@@ -26,19 +26,21 @@
         {{-- Inline style to set the HTML background color based on our theme in app.css --}}
         <style>
             html {
-                background-color: oklch(1 0 0);
+                background-color: #f7f4f0;
             }
 
             html.dark {
-                background-color: oklch(0.145 0 0);
+                background-color: #211b20;
             }
         </style>
 
         <link rel="icon" href="/favicon.ico" sizes="any">
-        <link rel="icon" href="/favicon.svg" type="image/svg+xml">
         <link rel="apple-touch-icon" href="/icons/kesya-192.png">
         <link rel="manifest" href="/manifest.webmanifest">
-        <meta name="theme-color" content="#303030">
+        <meta name="theme-color" content="#784356">
+
+        <link rel="stylesheet" href="{{ asset('css/receipt.css') }}?v=2">
+        <link rel="stylesheet" href="{{ asset('css/receipt-print.css') }}?v=1">
 
         @fonts
 

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ScrollRegion from "@/components/shared/ScrollRegion.vue";
 import { reactive, ref, watch } from 'vue';
 import { toast } from 'vue-sonner';
 import { Button } from '@/components/ui/button';
@@ -46,12 +47,12 @@ async function submit() {
 </script>
 <template>
     <Dialog :open="open" @update:open="close">
-        <DialogContent class="max-h-[85dvh] overflow-y-auto" :show-close-button="!processing">
-            <DialogHeader>
+        <DialogContent class="flex flex-col overflow-hidden max-h-[85dvh] " :show-close-button="!processing">
+            <DialogHeader class="shrink-0">
             <DialogTitle>Tambah pelanggan</DialogTitle>
             <DialogDescription>Pelanggan baru langsung dipilih tanpa menghapus keranjang.</DialogDescription>
             </DialogHeader>
-            <form class="space-y-3" @submit.prevent="submit">
+            <form class="flex min-h-0 flex-col gap-3" @submit.prevent="submit"><ScrollRegion label="Isi form kasir" viewport-class="min-h-0"><div class="space-y-4 p-0.5">
                 <fieldset :disabled="processing || uncertain" class="space-y-3">
                     <div class="grid gap-2">
                     <Label for="pos-customer-name" required>Nama pelanggan</Label>
@@ -75,7 +76,7 @@ async function submit() {
                     </div>
                 </fieldset>
                 <p v-if="message" role="alert" class="text-sm text-destructive">{{ message }}</p>
-                <DialogFooter>
+                </div></ScrollRegion><DialogFooter class="shrink-0">
                 <Button type="button" variant="outline" :disabled="processing" @click="close(false)">Batal</Button>
                 <Button type="submit" :disabled="processing || uncertain">{{ processing ? 'Menyimpan…' : 'Simpan & pilih' }}</Button>
                 </DialogFooter>

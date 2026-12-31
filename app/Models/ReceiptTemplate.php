@@ -8,7 +8,7 @@ use App\Support\ReceiptTemplateData;
 
 class ReceiptTemplate extends Model
 {
-    protected $fillable = ['store_name', 'store_address', 'store_phone', 'footer', 'body', 'paper_width', 'font_size', 'alignment', 'revision'];
+    protected $fillable = ['store_name', 'store_address', 'store_phone', 'footer', 'body', 'paper_width', 'font_size', 'alignment', 'layout_mode', 'revision'];
 
     protected function casts(): array
     {

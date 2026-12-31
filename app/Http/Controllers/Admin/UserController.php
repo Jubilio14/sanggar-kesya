@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Support\PageSize;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\ResetUserPasswordRequest;
 use App\Http\Requests\Admin\StoreUserRequest;
@@ -13,6 +14,7 @@ use App\Services\UserAccountService;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -20,6 +22,11 @@ use Inertia\Response;
 class UserController extends Controller
 {
     public function index(Request $request): Response
+    {
+        return Inertia::render('admin/users/Index', [...$this->listing($request), 'account' => null, 'isSelf' => false, 'histories' => null]);
+    }
+
+    private function listing(Request $request): array
     {
         $filters = $request->validate([
             'search' => ['nullable', 'string', 'max:100'],
@@ -38,13 +45,10 @@ class UserController extends Controller
                 });
             })
             ->when($status !== '', fn ($query) => $query->where('is_active', $status === 'active'))
-            ->orderBy('name')->orderBy('id')
-            ->paginate(15)->withQueryString();
+            ->orderByDesc('is_superadmin')->orderBy('name')->orderBy('id')
+            ->paginate(PageSize::resolve())->withQueryString();
 
-        return Inertia::render('admin/users/Index', [
-            'users' => $users,
-            'filters' => compact('search', 'status'),
-        ]);
+        return ['users' => $users, 'filters' => compact('search', 'status')];
     }
 
     public function store(StoreUserRequest $request, UserAccountService $accounts): RedirectResponse
@@ -57,13 +61,13 @@ class UserController extends Controller
 
         Inertia::flash('toast', ['type' => 'success', 'message' => 'Akun berhasil dibuat.']);
 
-        return to_route('admin.users.show', $user);
+        return $this->detailRedirect($request, $user);
     }
 
     public function show(Request $request, User $user): Response
     {
         $histories = $user->histories()->with('actor:id,name,username')->latest('id')
-            ->paginate(15, ['*'], 'history_page')->withQueryString()
+            ->paginate(PageSize::resolve(20, 'history_per_page'), ['*'], 'history_page')->withQueryString()
             ->through(fn (UserHistory $history) => [
                 'id' => $history->id,
                 'action' => $history->action,
@@ -76,7 +80,8 @@ class UserController extends Controller
                 'created_at' => $history->created_at?->toIso8601String(),
             ]);
 
-        return Inertia::render('admin/users/Show', [
+        return Inertia::render('admin/users/Index', [
+            ...$this->listing($request),
             'account' => $user->only(['ulid', 'name', 'username', 'is_active', 'is_superadmin', 'created_at']),
             'isSelf' => $request->user()->is($user),
             'histories' => $histories,
@@ -93,7 +98,7 @@ class UserController extends Controller
 
         Inertia::flash('toast', ['type' => 'success', 'message' => 'Identitas akun berhasil diperbarui.']);
 
-        return to_route('admin.users.show', $user);
+        return $this->detailRedirect($request, $user);
     }
 
     public function updateAccess(UpdateUserAccessRequest $request, User $user, UserAccountService $accounts): RedirectResponse
@@ -101,7 +106,7 @@ class UserController extends Controller
         $accounts->setAccess($request->user(), $user, (bool) $request->validated('is_active'), (bool) $request->validated('is_superadmin'));
         Inertia::flash('toast', ['type' => 'success', 'message' => 'Hak akses berhasil diperbarui.']);
 
-        return to_route('admin.users.show', $user);
+        return $this->detailRedirect($request, $user);
     }
 
     public function resetPassword(ResetUserPasswordRequest $request, User $user, UserAccountService $accounts): RedirectResponse
@@ -109,7 +114,19 @@ class UserController extends Controller
         $accounts->resetPassword($request->user(), $user, $request->validated('password'));
         Inertia::flash('toast', ['type' => 'success', 'message' => 'Password berhasil direset.']);
 
-        return to_route('admin.users.show', $user);
+        return $this->detailRedirect($request, $user);
+    }
+
+    // Preserve only validated list context; never pass form credentials or an arbitrary redirect URL.
+    private function detailRedirect(Request $request, User $user): RedirectResponse
+    {
+        $query = Validator::make($request->query(), [
+            'search' => ['nullable', 'string', 'max:100'],
+            'status' => ['nullable', 'in:active,inactive'],
+            'page' => ['nullable', 'integer', 'min:1', 'max:2147483647'],
+            'per_page' => ['nullable', 'integer', 'in:10,20,25,50,100'],
+        ]);
+        return to_route('admin.users.show', ['user' => $user, ...($query->fails() ? [] : $query->validated())]);
     }
 
     private function safeSnapshot(?array $snapshot): ?array

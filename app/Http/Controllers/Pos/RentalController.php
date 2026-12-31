@@ -22,7 +22,11 @@ class RentalController extends Controller
 
     public function products(PosSearchRequest $request, RentalQueryService $queries): JsonResponse
     {
-        return response()->json(['data' => $queries->products(trim($request->validated('search') ?? ''))])->header('Cache-Control', 'no-store');
+        $quote = $request->validate([
+            'product_ulids' => ['sometimes', 'array', 'min:1', 'max:100'],
+            'product_ulids.*' => ['required', 'ulid', 'distinct:ignore_case'],
+        ]);
+        return response()->json(['data' => $queries->products(trim($request->validated('search') ?? ''), $quote['product_ulids'] ?? null, $request->boolean('paginate'))])->header('Cache-Control', 'no-store');
     }
 
     public function paymentMethods(Request $request, RentalQueryService $queries): JsonResponse

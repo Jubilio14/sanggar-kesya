@@ -4,10 +4,18 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Str;
 
 class RentalItem extends Model
 {
-    protected $fillable = ['product_id', 'product_snapshot', 'quantity', 'unit_price', 'line_total'];
+    protected $fillable = ['product_id', 'product_snapshot', 'quantity', 'unit_price', 'line_total', 'notes'];
+
+    protected static function booted(): void
+    {
+        static::creating(function (self $item): void {
+            $item->ulid ??= (string) Str::ulid();
+        });
+    }
 
     protected function casts(): array
     {

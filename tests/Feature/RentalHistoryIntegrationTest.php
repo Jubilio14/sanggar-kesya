@@ -12,9 +12,10 @@ function historyIntegrationFixture(): array
 {
     $owner = User::factory()->create(['is_superadmin' => true]);
     $cashier = User::factory()->create();
+    \App\Models\RentalSetting::query()->update(['daily_rate' => 50000]); // Test fixture only.
     $customer = app(CustomerService::class)->save($owner, ['name' => 'Customer Lama', 'phone' => '081234567890']);
     $other = app(CustomerService::class)->save($owner, ['name' => 'Customer Lain', 'phone' => '081234567890']);
-    $product = app(CatalogService::class)->saveProduct($owner, ['name' => 'Kebaya', 'rental_price' => 50000, 'total_quantity' => 50, 'is_active' => true]);
+    $product = app(CatalogService::class)->saveProduct($owner, ['name' => 'Kebaya', 'is_active' => true]);
     $payload = ['request_id' => (string) Str::uuid(), 'customer_ulid' => $customer->ulid, 'pickup_date' => '2026-12-16', 'due_date' => '2026-12-18', 'items' => [['product_ulid' => $product->ulid, 'quantity' => 1]], 'payment_method' => 'cash', 'expected_subtotal' => 100000, 'expected_policy_revision' => 1];
     $rental = app(RentalService::class)->create($cashier, $payload);
     return compact('owner', 'cashier', 'customer', 'other', 'product', 'payload', 'rental');
@@ -34,16 +35,14 @@ test('customer rental history follows the customer foreign key and preserves ori
     expect($f['rental']->histories()->count())->toBe(1);
 });
 
-test('product history links allocations and cancellations to the same immutable rental reference', function () {
+test('rental history records cancellation while master history stays unchanged', function () {
     $f = historyIntegrationFixture();
     app(RentalManagementService::class)->cancel($f['owner'], $f['rental'], [
-        'revision' => $f['rental']->histories()->max('id'), 'reason' => 'Batal', 'refund_confirmed' => true, 'stock_confirmed' => true, 'payment_method' => 'cash',
+        'revision' => $f['rental']->histories()->max('id'), 'reason' => 'Batal', 'no_refund_confirmed' => true, 'stock_confirmed' => true,
     ]);
     $this->actingAs($f['owner'])->get(route('admin.products.history', $f['product']))->assertOk()
-        ->assertInertia(fn (Assert $p) => $p->component('admin/catalog/History')->where('histories.total', 3)
-            ->where('histories.data.0.action', 'rental_cancelled')->where('histories.data.0.rental_ulid', $f['rental']->ulid)
-            ->where('histories.data.1.action', 'rental_allocated')->where('histories.data.1.rental_ulid', $f['rental']->ulid)
-            ->where('histories.data.2.rental_ulid', null));
+        ->assertInertia(fn (Assert $p) => $p->component('admin/catalog/History')->where('histories.total', 1)
+            ->where('histories.data.0.action', 'created')->where('histories.data.0.rental_ulid', null));
     $this->get(route('admin.customers.show', $f['customer']))->assertOk()
         ->assertInertia(fn (Assert $p) => $p->where('rentals.data.0.status', 'cancelled')->where('rentals.data.0.total_amount', 100000));
     $this->get(route('pos.rentals.show', $f['rental']))->assertOk()
