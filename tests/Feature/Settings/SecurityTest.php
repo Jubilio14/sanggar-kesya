@@ -1,8 +1,11 @@
 <?php
 
 use App\Models\User;
+use App\Services\UserAccountService;
 use App\Support\SessionLifecycle;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\Rules\Password;
+use Illuminate\Validation\ValidationException;
 use Inertia\Testing\AssertableInertia as Assert;
 
 test('security page requires password confirmation', function () {
@@ -127,4 +130,76 @@ test('rejects mismatched password confirmation without changing credentials', fu
 
     expect($user->fresh()->password)->toBe($oldHash)
         ->and($user->histories()->where('action', 'password_changed')->exists())->toBeFalse();
+});
+
+test('strict password validation returns to the security form without a referer rather than the dashboard', function () {
+    Password::defaults(fn () => Password::min(8)
+        ->mixedCase()
+        ->letters()
+        ->numbers()
+        ->symbols());
+
+    $user = User::factory()->create();
+
+    $this->actingAs($user)->withSession([
+        'auth.password_confirmed_at' => time(),
+        '_previous' => ['url' => route('dashboard')],
+    ]);
+
+    $context = session(SessionLifecycle::KEY.'.context');
+
+    $this->put(route('user-password.update'), [
+        'current_password' => 'password',
+        'password' => 'new-password',
+        'password_confirmation' => 'new-password',
+    ], [
+        'X-Inertia' => 'true',
+        'X-Kesya-Session-Context' => $context,
+    ])
+        ->assertRedirect(route('security.edit'))
+        ->assertSessionHasErrors('password');
+
+    expect(Hash::check('password', $user->fresh()->password))->toBeTrue()
+        ->and($user->fresh()->histories()->where('action', 'password_changed')->exists())->toBeFalse()
+        ->and(session(SessionLifecycle::KEY.'.context'))->toBe($context);
+
+    $this->withCookie(session()->getName(), session()->getId())
+        ->get(route('security.edit'), [
+            'X-Inertia' => 'true',
+            'X-Inertia-Version' => app(
+                \App\Http\Middleware\HandleInertiaRequests::class
+            )->version(request()) ?? '',
+            'X-Kesya-Session-Context' => $context,
+        ])
+        ->assertOk()
+        ->assertJsonPath('component', 'settings/Security')
+        ->assertJsonStructure([
+            'props' => [
+                'errors' => ['password'],
+            ],
+        ]);
+});
+
+test('account service validation also redirects to the password form without a referer', function () {
+    $user = User::factory()->create();
+    $this->actingAs($user)->withSession([
+        'auth.password_confirmed_at' => time(),
+        '_previous' => ['url' => route('dashboard')],
+    ]);
+
+    $this->mock(UserAccountService::class, function ($mock) {
+        $mock->shouldReceive('changePassword')->once()->andThrow(
+            ValidationException::withMessages(['password' => 'Password tidak dapat digunakan.'])
+        );
+    });
+    $this->put(route('user-password.update'), [
+        'current_password' => 'password',
+        'password' => 'new-password',
+        'password_confirmation' => 'new-password',
+    ], [
+        'X-Inertia' => 'true',
+        'X-Kesya-Session-Context' => session(SessionLifecycle::KEY.'.context'),
+    ])->assertRedirect(route('security.edit'))->assertSessionHasErrors('password');
+
+    expect(Hash::check('password', $user->fresh()->password))->toBeTrue();
 });

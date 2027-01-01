@@ -10,6 +10,10 @@ class PasswordUpdateRequest extends FormRequest
 {
     use PasswordValidationRules;
 
+    // Inertia visits may not update the session previous URL and the security
+    // policy deliberately suppresses Referer. Always return errors to this form.
+    protected $redirectRoute = 'security.edit';
+
     /**
      * Get the validation rules that apply to the request.
      *

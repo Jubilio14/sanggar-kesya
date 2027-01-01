@@ -9,6 +9,7 @@ use App\Support\SessionLifecycle;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rules\Password;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\Response as HttpResponse;
@@ -32,7 +33,13 @@ class SecurityController extends Controller
      */
     public function update(PasswordUpdateRequest $request, UserAccountService $accounts): HttpResponse
     {
-        $user = $accounts->changePassword($request->user(), $request->validated('current_password'), $request->validated('password'), $request->session()->getId());
+        try {
+            $user = $accounts->changePassword($request->user(), $request->validated('current_password'), $request->validated('password'), $request->session()->getId());
+        } catch (ValidationException $exception) {
+            // The account service revalidates credentials under a database lock.
+            // Its errors must also reach the password form, not the previous page.
+            throw $exception->redirectTo(route('security.edit'));
+        }
 
         Auth::guard('web')->setUser($user);
         $request->session()->regenerate(true);
