@@ -19,7 +19,19 @@ class PasswordUpdateRequest extends FormRequest
     {
         return [
             'current_password' => $this->currentPasswordRules(),
-            'password' => $this->passwordRules(),
+            'password' => [...$this->passwordRules(), 'different:current_password'],
+        ];
+    }
+
+    /** @return array<string, string> */
+    public function messages(): array
+    {
+        return [
+            'current_password.required' => 'Masukkan password saat ini.',
+            'current_password.current_password' => 'Password saat ini tidak sesuai.',
+            'password.required' => 'Masukkan password baru.',
+            'password.confirmed' => 'Konfirmasi password baru tidak sesuai.',
+            'password.different' => 'Password baru harus berbeda dari password saat ini.',
         ];
     }
 }

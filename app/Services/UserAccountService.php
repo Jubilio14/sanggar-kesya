@@ -106,6 +106,9 @@ class UserAccountService
             Validator::make(['password' => $password], [
                 'password' => ['required', 'string', Password::defaults()],
             ])->validate();
+            if (Hash::check($password, $user->password)) {
+                throw ValidationException::withMessages(['password' => 'Password baru harus berbeda dari password saat ini.']);
+            }
             $user->update(['password' => $password]);
             $this->revokeSessions($user, $sessionId);
             $this->record($user, $user, 'password_changed');
