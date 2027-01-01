@@ -35,6 +35,7 @@ const checked = ref<string[]>([]);
 const totalUnits = computed(() => props.rental.items.reduce((sum, item) => sum + item.quantity, 0));
 const checkedUnits = computed(() => props.rental.items.reduce((sum, item) => sum + (checked.value.includes(item.ulid) ? item.quantity : 0), 0));
 const form = useForm({
+    returned_by_name: '',
     revision: 0,
     items: [] as { item_ulid: string; quantity: number }[],
     stock_confirmed: false,
@@ -105,7 +106,7 @@ function submit() {
     if (
         form.processing ||
         !allChecked.value ||
-        !feeReady.value || !settlementReady.value || form.revision !== props.rental.revision
+        !form.returned_by_name.trim() || !feeReady.value || !settlementReady.value || form.revision !== props.rental.revision
     )
         return;
     form.stock_confirmed = true;
@@ -147,7 +148,7 @@ function submit() {
                     <div class="grid grid-cols-2 gap-3 border-t pt-3 text-sm"><div><p class="text-xs text-muted-foreground">Tanggal sewa</p><p class="font-medium">{{ formatRentalDate(rental.pickup_date) }}</p></div><div><p class="text-xs text-muted-foreground">Batas kembali</p><p class="font-medium">{{ formatRentalDate(rental.due_date) }}</p></div><div><p class="text-xs text-muted-foreground">Tanggal pengembalian</p><p class="font-medium">{{ formatRentalDate(quote.as_of_date) }}</p></div><div><p class="text-xs text-muted-foreground">Status waktu</p><p :class="quote.days > 0 ? 'font-medium text-amber-700 dark:text-amber-400' : 'font-medium text-emerald-700 dark:text-emerald-400'">{{ quote.days > 0 ? 'Terlambat ' + quote.days + ' hari' : 'Tidak terlambat' }}</p></div></div>
                     <Button v-if="showDetailLink" type="button" variant="ghost" size="sm" class="px-0 text-primary" :disabled="form.processing" @click="emit('details')">Lihat detail transaksi</Button>
                 </section>
-                <div class="flex flex-wrap items-center justify-between gap-2"><div><p class="font-semibold">Periksa barang</p><p class="text-xs text-muted-foreground">Centang setelah barang dan jumlah diperiksa.</p></div><Button type="button" variant="outline" size="sm" :disabled="form.processing" @click="checked = allChecked ? [] : rental.items.map(item => item.ulid)">{{ allChecked ? 'Hapus centang' : 'Centang semua' }}</Button></div>
+                <div class="space-y-2"><Label required for="return-person">Nama pengembali barang</Label><input id="return-person" v-model="form.returned_by_name" :disabled="form.processing" required maxlength="160" class="h-10 w-full rounded-md border bg-background px-3 text-sm" placeholder="Nama orang yang mengembalikan" /></div><div class="flex flex-wrap items-center justify-between gap-2"><div><p class="font-semibold">Periksa barang</p><p class="text-xs text-muted-foreground">Centang setelah barang dan jumlah diperiksa.</p></div><Button type="button" variant="outline" size="sm" :disabled="form.processing" @click="checked = allChecked ? [] : rental.items.map(item => item.ulid)">{{ allChecked ? 'Hapus centang' : 'Centang semua' }}</Button></div>
                 <ScrollRegion label="Checklist barang" viewport-class="max-h-[min(30dvh,15rem)]" class="rounded-md border"><div class="space-y-2 p-2">
                     <label
                         v-for="item in rental.items"
@@ -299,7 +300,7 @@ function submit() {
                         :disabled="
                             form.processing ||
                             !allChecked ||
-                            !feeReady || !settlementReady || form.revision !== rental.revision
+                            !form.returned_by_name.trim() || !feeReady || !settlementReady || form.revision !== rental.revision
                         "
                         >{{ needsSettlement ? "Lunasi & kembalikan" : "Konfirmasi pengembalian" }}</Button
                     ></DialogFooter

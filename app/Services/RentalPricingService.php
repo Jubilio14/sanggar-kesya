@@ -28,14 +28,14 @@ class RentalPricingService
             if (! $old && ! $product->is_active) {
                 throw ValidationException::withMessages(['items' => 'Jenis barang sudah nonaktif.']);
             }
-            $rate = $old?->unit_price ?? $product->daily_rate_override ?? $dailyRate;
+            $rate = $item['unit_price_override'] ?? $old?->unit_price ?? $product->daily_rate_override ?? $dailyRate;
             if ($rate === null) {
-                throw ValidationException::withMessages(['daily_rate' => 'Superadmin harus mengatur tarif sewa harian terlebih dahulu.']);
+                throw ValidationException::withMessages(['daily_rate' => 'Harga barang belum tersedia. Atur harga transaksi terlebih dahulu.']);
             }
-            if (isset($item['expected_unit_price']) && (int) $item['expected_unit_price'] !== $rate) {
+            if (isset($item['expected_unit_price']) && (int) $item['expected_unit_price'] !== (int) $rate) {
                 throw ValidationException::withMessages(['expected_subtotal' => 'Tarif barang berubah. Muat ulang katalog dan periksa harga sebelum menyimpan.']);
             }
-            $lineTotal = $rate * $item['quantity'] * $days;
+            $lineTotal = $rate * $item['quantity'] * (($data['pricing_mode'] ?? 'unit') === 'daily' ? $days : 1);
             if ($lineTotal > self::MAX_SUBTOTAL - $subtotal) {
                 throw ValidationException::withMessages(['items' => 'Subtotal maksimal Rp1.000.000.000.000.']);
             }

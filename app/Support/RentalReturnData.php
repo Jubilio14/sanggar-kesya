@@ -17,6 +17,7 @@ final class RentalReturnData
             'items.*.quantity' => ['required', 'integer', 'between:1,1000000'],
             'stock_confirmed' => ['required', 'accepted'],
             'reason' => ['nullable', 'string', 'max:500'],
+            'returned_by_name' => ['nullable', 'string', 'max:160'],
             'expected_late_fee' => ['nullable', 'integer', 'between:0,1000000000000'],
             'late_fee_action' => ['nullable', 'in:pay,waive'],
             'late_fee_waiver_reason' => ['nullable', 'string', 'max:500'],

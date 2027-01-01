@@ -37,7 +37,7 @@ class RentalQueryService
         $initialCash = $rental->payments()->whereIn('kind', ['initial', 'deposit'])->whereNotNull('cash_tendered')->oldest('id')->first();
         return [
             'initial_cash_tendered' => $initialCash?->cash_tendered, 'initial_cash_change' => $initialCash?->cashChange(),
-            'receipt_number' => $rental->receiptNumber(), ...$rental->paymentState(), ...$rental->only(['ulid', 'customer_snapshot', 'pricing_mode', 'billable_days', 'status', 'subtotal', 'discount', 'discount_reason', 'total_amount', 'payment_method_snapshot', 'notes', 'daily_rate']),
+            'receipt_number' => $rental->receiptNumber(), ...$rental->paymentState(), ...$rental->only(['ulid', 'customer_snapshot', 'pricing_mode', 'billable_days', 'status', 'subtotal', 'discount', 'discount_reason', 'total_amount', 'payment_method_snapshot', 'notes', 'daily_rate', 'picked_up_by_name', 'returned_by_name']),
             'late_fee_snapshot' => $rental->late_fee_snapshot,
             'late_fee_settlement' => $rental->late_fee_settlement,
             'pickup_date' => $rental->pickup_date->toDateString(), 'due_date' => $rental->due_date->toDateString(),

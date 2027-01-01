@@ -29,6 +29,11 @@ class CustomerService
             $data = Validator::make(CustomerData::normalize($data), CustomerData::identityRules(), CustomerData::messages())->validate();
             $customer = $target ? Customer::query()->lockForUpdate()->findOrFail($target->id) : new Customer;
             $before = $customer->exists ? $this->snapshot($customer) : null;
+            // Omitted affiliation preserves it on older profile-edit clients.
+            if (array_key_exists('institution_ulid', $data) || array_key_exists('institution_group_ulid', $data)) {
+                [$institution, $group] = InstitutionService::resolve($data['institution_ulid'] ?? null, $data['institution_group_ulid'] ?? null);
+                $customer->fill(['institution_id' => $institution?->id, 'institution_group_id' => $group?->id]);
+            }
             $customer->fill([
                 'name' => $data['name'],
                 'phone' => $data['phone'],
@@ -71,7 +76,7 @@ class CustomerService
 
     private function snapshot(Customer $customer): array
     {
-        return $customer->only(['ulid', 'name', 'phone', 'address', 'notes', 'is_active']);
+        return [...$customer->only(['ulid', 'name', 'phone', 'address', 'notes', 'is_active']), ...array_filter($customer->affiliation(), fn ($value) => $value !== null)];
     }
 
     private function record(Customer $customer, User $actor, string $action, ?array $before, ?string $reason = null): void

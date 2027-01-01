@@ -3,6 +3,10 @@
 namespace App\Providers;
 
 use App\Actions\Auth\AttemptActiveUser;
+use App\Models\User;
+use App\Services\SessionActivityService;
+use Illuminate\Auth\Events\Logout;
+use Illuminate\Support\Facades\Event;
 use App\Support\RequestRateLimits;
 use App\Http\Responses\WorkspaceLoginResponse;
 use App\Http\Responses\WorkspaceLogoutResponse;
@@ -43,6 +47,18 @@ class FortifyServiceProvider extends ServiceProvider
         });
 
         Fortify::confirmPasswordView(fn () => Inertia::render('auth/ConfirmPassword'));
+
+        // Fortify clears the guard before LogoutResponse; capture only an explicit web logout.
+        Event::listen(Logout::class, function (Logout $event): void {
+            if ($event->guard === 'web' && $event->user instanceof User && request()->routeIs('logout')) {
+                try {
+                    app(SessionActivityService::class)->record($event->user, 'logout');
+                } catch (\Throwable $error) {
+                    // Do not prevent a user from ending a session during a logging failure.
+                    report($error);
+                }
+            }
+        });
 
         RequestRateLimits::register();
     }

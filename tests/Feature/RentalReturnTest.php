@@ -20,7 +20,7 @@ function returnFixture(bool $feeEnabled = false): array
     if ($feeEnabled) app(RentalSettingService::class)->update($owner, [
         'revision' => 1, 'late_fee_enabled' => true, 'late_fee_mode' => 'transaction', 'late_fee_rate' => 10000, 'reason' => 'Denda aktif',
     ]);
-    \App\Models\RentalSetting::query()->update(['daily_rate' => 50000]); // Test fixture only.
+    \App\Models\RentalSetting::query()->update(['daily_rate' => 100000]); // Test fixture only.
     $customer = app(CustomerService::class)->save($owner, ['name' => 'Pelanggan kembali', 'phone' => '081234567890']);
     $first = app(CatalogService::class)->saveProduct($owner, ['name' => 'Kebaya', 'is_active' => true]);
     $second = app(CatalogService::class)->saveProduct($owner, ['name' => 'Selendang', 'is_active' => true]);
@@ -30,7 +30,7 @@ function returnFixture(bool $feeEnabled = false): array
         'pickup_date' => '2026-12-16', 'due_date' => '2026-12-18', 'items' => $items,
         'payment_method' => 'cash', 'expected_subtotal' => 300000, 'expected_policy_revision' => $feeEnabled ? 2 : 1,
     ]);
-    $payload = ['revision' => $rental->histories()->max('id'), 'items' => $items, 'stock_confirmed' => true, 'reason' => 'Diperiksa fisik'];
+    $payload = ['revision' => $rental->histories()->max('id'), 'items' => $items, 'stock_confirmed' => true, 'returned_by_name' => 'Pengembali', 'reason' => 'Diperiksa fisik'];
     return compact('owner', 'cashier', 'first', 'second', 'rental', 'payload');
 }
 

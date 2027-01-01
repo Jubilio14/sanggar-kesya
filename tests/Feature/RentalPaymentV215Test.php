@@ -29,7 +29,7 @@ function paymentV215Fixture(): array
     $payload = [
         'request_id' => (string) Str::uuid(), 'customer_ulid' => $customer->ulid,
         'pickup_date' => '2026-12-16', 'due_date' => '2026-12-18',
-        'items' => [['product_ulid' => $product->ulid, 'quantity' => 1]],
+        'items' => [['product_ulid' => $product->ulid, 'quantity' => 2]],
         'payment_mode' => 'dp', 'dp_amount' => 30000, 'payment_method' => 'cash', 'cash_tendered' => 50000,
     ];
     return compact('owner', 'cashier', 'customer', 'product', 'payload');
@@ -43,7 +43,7 @@ function paymentV215Settlement(Rental $rental, int $amount = 70000): array
 
 function paymentV215Return(Rental $rental): array
 {
-    return ['revision' => $rental->histories()->max('id'), 'stock_confirmed' => true,
+    return ['revision' => $rental->histories()->max('id'), 'stock_confirmed' => true, 'returned_by_name' => 'Pengembali',
         'items' => $rental->items()->get()->map(fn ($i) => ['item_ulid' => $i->ulid, 'quantity' => $i->quantity])->all()];
 }
 
@@ -140,7 +140,7 @@ test('partial correction changes only outstanding and cancellation retains actua
     $rental = app(RentalService::class)->create($f['cashier'], $f['payload']);
     $service = app(RentalManagementService::class);
     $edit = ['revision' => $rental->histories()->max('id'), 'pickup_date' => '2026-12-16', 'due_date' => '2026-12-19',
-        'items' => $f['payload']['items'], 'discount' => 0, 'stock_confirmed' => true, 'expected_total' => 150000];
+        'items' => [[...$f['payload']['items'][0], 'quantity' => 3]], 'discount' => 0, 'stock_confirmed' => true, 'expected_total' => 150000];
     $rental = $service->update($f['owner'], $rental, $edit);
     expect($rental->paid_amount)->toBe(30000)->and($rental->paymentState()['balance_due'])->toBe(120000)->and($rental->payments()->count())->toBe(1);
     $rental = $service->cancel($f['owner'], $rental, ['revision' => $rental->histories()->max('id'), 'stock_confirmed' => true, 'no_refund_confirmed' => true]);

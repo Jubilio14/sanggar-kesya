@@ -17,6 +17,9 @@ final class ReceiptPresentation
             ['label' => 'Tanggal transaksi', 'value' => $values['created_at']],
             ['label' => 'Pelanggan', 'value' => $values['customer_name']],
         ];
+        foreach (['institution_name' => 'Instansi', 'institution_group_name' => 'Unit / bagian', 'picked_up_by_name' => 'Pengambil', 'returned_by_name' => 'Pengembali'] as $key => $label) {
+            if (! empty($values[$key])) $details[] = ['label' => $label, 'value' => $values[$key]];
+        }
         if ($values['customer_phone']) $details[] = ['label' => 'No. HP', 'value' => $values['customer_phone']];
         $details = [...$details,
             ['label' => 'Tgl. ambil', 'value' => $values['pickup_date']],

@@ -16,7 +16,7 @@ function historyIntegrationFixture(): array
     $customer = app(CustomerService::class)->save($owner, ['name' => 'Customer Lama', 'phone' => '081234567890']);
     $other = app(CustomerService::class)->save($owner, ['name' => 'Customer Lain', 'phone' => '081234567890']);
     $product = app(CatalogService::class)->saveProduct($owner, ['name' => 'Kebaya', 'is_active' => true]);
-    $payload = ['request_id' => (string) Str::uuid(), 'customer_ulid' => $customer->ulid, 'pickup_date' => '2026-12-16', 'due_date' => '2026-12-18', 'items' => [['product_ulid' => $product->ulid, 'quantity' => 1]], 'payment_method' => 'cash', 'expected_subtotal' => 100000, 'expected_policy_revision' => 1];
+    $payload = ['request_id' => (string) Str::uuid(), 'customer_ulid' => $customer->ulid, 'pickup_date' => '2026-12-16', 'due_date' => '2026-12-18', 'items' => [['product_ulid' => $product->ulid, 'quantity' => 2]], 'payment_method' => 'cash', 'expected_subtotal' => 100000, 'expected_policy_revision' => 1];
     $rental = app(RentalService::class)->create($cashier, $payload);
     return compact('owner', 'cashier', 'customer', 'other', 'product', 'payload', 'rental');
 }

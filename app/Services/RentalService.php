@@ -38,20 +38,24 @@ class RentalService
             // The actor row lock serializes retries for this actor; avoid locking an absent rental key.
             $existing = Rental::query()->where('created_by', $actor->id)->where('request_id', $validated['request_id'])->first();
             if ($existing) {
-                if (! hash_equals($existing->request_hash, $hash)) {
+                // A request from V2.22 omitted the mode but was hashed as daily.
+                $legacyHash = ! isset($validated['pricing_mode']) && $existing->pricing_mode === 'daily'
+                    ? hash('sha256', json_encode(RentalData::canonical([...$validated, 'pricing_mode' => 'daily']), JSON_THROW_ON_ERROR))
+                    : $hash;
+                if (! hash_equals($existing->request_hash, $hash) && ! hash_equals($existing->request_hash, $legacyHash)) {
                     throw ValidationException::withMessages(['request_id' => 'ID permintaan sudah digunakan dengan data berbeda.']);
                 }
                 return $existing->load('items');
             }
             // Only exact retries of existing legacy rentals may use fixed pricing.
-            if ($data['pricing_mode'] !== 'daily') {
-                throw ValidationException::withMessages(['pricing_mode' => 'Transaksi baru hanya menggunakan tarif harian.']);
+            if ($data['pricing_mode'] !== 'unit') {
+                throw ValidationException::withMessages(['pricing_mode' => 'Transaksi baru menggunakan harga per barang per sewa. Muat ulang aplikasi.']);
+            }
+            if (($validated['pricing_mode'] ?? null) === 'unit' && empty($data['picked_up_by_name'])) {
+                throw ValidationException::withMessages(['picked_up_by_name' => 'Nama orang yang menyewa atau mengambil wajib diisi.']);
             }
             $policy = $this->settings->snapshotForRental();
-            $dailyRate = $policy['daily_rate'];
-            if ($dailyRate === null) {
-                throw ValidationException::withMessages(['daily_rate' => 'Superadmin harus mengatur tarif default harian terlebih dahulu.']);
-            }
+            $dailyRate = $data['transaction_rate'] ?? $policy['daily_rate'];
             $lateFee = array_diff_key($policy, ['daily_rate' => true]);
             if (isset($validated['expected_policy_revision']) && (int) $validated['expected_policy_revision'] !== $lateFee['revision']) {
                 throw ValidationException::withMessages(['expected_policy_revision' => 'Pengaturan harga sewa berubah. Muat ulang dan periksa sebelum menyimpan.']);
@@ -60,12 +64,24 @@ class RentalService
             if (! $customer || ! $customer->is_active) {
                 throw ValidationException::withMessages(['customer_ulid' => 'Pelanggan tidak ditemukan atau nonaktif.']);
             }
+            // Explicit transaction selection can differ from the customer's master affiliation.
+            // Without it, use the active master affiliation, never invent a historical institution.
+            if (array_key_exists('institution_ulid', $data)) {
+                [$institution, $group] = InstitutionService::resolve($data['institution_ulid'], $data['institution_group_ulid'] ?? null);
+            } else {
+                [$institution, $group] = InstitutionService::resolve($customer->institution?->ulid, $customer->institutionGroup?->ulid);
+            }
+            $customerSnapshot = [
+                ...$customer->only(['ulid', 'name', 'phone']),
+                ...($institution ? ['institution_ulid' => $institution->ulid, 'institution_name' => $institution->name] : []),
+                ...($group ? ['institution_group_ulid' => $group->ulid, 'institution_group_name' => $group->name] : []),
+            ];
             $payment = $this->payments->method($data['payment_method']);
             $products = $this->catalog->lockProducts($data['items']);
             // Price quotes are comparison-only and excluded from the idempotency hash.
             foreach ($validated['items'] as $item) {
-                $rate = $products->get($item['product_ulid'])->daily_rate_override ?? $dailyRate;
-                if (isset($item['expected_unit_price']) && (int) $item['expected_unit_price'] !== $rate) {
+                $rate = $item['unit_price_override'] ?? $products->get($item['product_ulid'])->daily_rate_override ?? $dailyRate;
+                if (isset($item['expected_unit_price']) && (int) $item['expected_unit_price'] !== (int) $rate) {
                     throw ValidationException::withMessages(['expected_subtotal' => 'Tarif barang berubah. Muat ulang katalog dan periksa harga sebelum menyimpan.']);
                 }
             }
@@ -84,7 +100,8 @@ class RentalService
             $tendered = $this->payments->cashTender($payment, $paid, $validated['cash_tendered'] ?? null, isset($validated['payment_mode']));
             $rental = Rental::create([
                 'late_fee_snapshot' => $lateFee, 'daily_rate' => $dailyRate,
-                'customer_id' => $customer->id, 'customer_snapshot' => $customer->only(['ulid', 'name', 'phone']),
+                'customer_id' => $customer->id, 'customer_snapshot' => $customerSnapshot,
+                'picked_up_by_name' => $data['picked_up_by_name'] ?? $customer->name,
                 'created_by' => $actor->id, 'request_id' => $validated['request_id'], 'request_hash' => $hash,
                 'pickup_date' => $data['pickup_date'], 'due_date' => $data['due_date'],
                 'pricing_mode' => $data['pricing_mode'], 'billable_days' => $price['billable_days'], 'status' => 'active',

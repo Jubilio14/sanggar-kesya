@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Link, usePage } from '@inertiajs/vue3';
 import { computed } from 'vue';
-import { ArrowRightLeft, LayoutGrid, Users, Shirt, Contact, Receipt, Wallet, ChartColumn, Plus, PackageCheck, CalendarClock, History, Printer, UserRound, X } from '@lucide/vue';
+import { Activity, Building2, ArrowRightLeft, LayoutGrid, Users, Shirt, Contact, Receipt, Wallet, ChartColumn, Plus, PackageCheck, CalendarClock, History, Printer, UserRound, X } from '@lucide/vue';
 import AppLogo from '@/components/AppLogo.vue';
 import NavMain from '@/components/NavMain.vue';
 import NavUser from '@/components/NavUser.vue';
@@ -27,9 +27,11 @@ const { setOpenMobile, isMobile } = useSidebar();
 const admin = [
     { title: 'Dashboard', href: dashboard(), icon: LayoutGrid },
     { title: 'Master Barang', href: catalogIndex(), icon: Shirt, matchChildren: true },
+    { title: 'Master Instansi', href: '/admin/institutions', icon: Building2, matchChildren: true },
     { title: 'Pelanggan', href: customersIndex(), icon: Contact, matchChildren: true },
     { title: 'Laporan Pendapatan', href: revenueReport(), icon: ChartColumn },
     { title: 'Riwayat Transaksi', href: ADMIN_RENTALS_PATH, icon: History },
+    { title: 'Log Aktivitas', href: '/admin/activity-log', icon: Activity },
 ];
 const management = [
     { title: 'Manajemen Pengguna', href: usersIndex(), icon: Users, matchChildren: true },

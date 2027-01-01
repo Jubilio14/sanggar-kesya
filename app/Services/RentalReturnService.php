@@ -52,6 +52,10 @@ class RentalReturnService
             if ($expected === [] || $expected !== $confirmed) {
                 throw ValidationException::withMessages(['items' => 'Seluruh barang dan jumlah harus dikonfirmasi sesuai transaksi.']);
             }
+            $returnedBy = trim($data['returned_by_name'] ?? '');
+            if ($rental->pricing_mode === 'unit' && $returnedBy === '') {
+                throw ValidationException::withMessages(['returned_by_name' => 'Nama orang yang mengembalikan wajib diisi.']);
+            }
             $fee = $this->fees->settle($rental, $actor, $data, $today);
             if ($rental->paymentState()['balance_due'] > 0) {
                 $this->payments->settleLocked($rental, $actor, $data);
@@ -60,7 +64,7 @@ class RentalReturnService
             }
             $before = RentalAuditSnapshot::capture($rental);
             $reason = $data['reason'] ?? null;
-            $rental->forceFill(['status' => 'completed', 'returned_at' => $at, 'late_fee_settlement' => $fee['snapshot']])->save();
+            $rental->forceFill(['status' => 'completed', 'returned_at' => $at, 'returned_by_name' => $returnedBy === '' ? null : $returnedBy, 'late_fee_settlement' => $fee['snapshot']])->save();
             $history = $rental->histories()->create([
                 'actor_id' => $actor->id, 'actor_snapshot' => $actor->only(['ulid', 'name', 'username']),
                 'action' => 'returned', 'before' => $before,

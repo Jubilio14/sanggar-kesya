@@ -17,7 +17,7 @@ function managementFixture(): array
     \App\Models\RentalSetting::query()->update(['daily_rate' => 50000]); // Test fixture only.
     $customer = app(CustomerService::class)->save($owner, ['name' => 'Pelanggan', 'phone' => '081234567890']);
     $product = app(CatalogService::class)->saveProduct($owner, ['name' => 'Kebaya', 'is_active' => true]);
-    $payload = ['request_id' => (string) Str::uuid(), 'customer_ulid' => $customer->ulid, 'pickup_date' => '2026-12-16', 'due_date' => '2026-12-18', 'items' => [['product_ulid' => $product->ulid, 'quantity' => 2]], 'payment_method' => 'cash', 'expected_subtotal' => 200000, 'expected_policy_revision' => 1];
+    $payload = ['request_id' => (string) Str::uuid(), 'customer_ulid' => $customer->ulid, 'pickup_date' => '2026-12-16', 'due_date' => '2026-12-18', 'items' => [['product_ulid' => $product->ulid, 'quantity' => 4]], 'payment_method' => 'cash', 'expected_subtotal' => 200000, 'expected_policy_revision' => 1];
     $rental = app(RentalService::class)->create($cashier, $payload);
     return compact('owner', 'cashier', 'customer', 'product', 'payload', 'rental');
 }
@@ -68,7 +68,7 @@ test('repeated corrections append independent history and reject stale revisions
 test('editing quantity and dates preserves original unit price and policy', function () {
     $f = managementFixture();
     app(CatalogService::class)->saveProduct($f['owner'], ['name' => 'Kebaya baru', 'is_active' => true], $f['product']);
-    $payload = [...managementEdit($f), 'due_date' => '2026-12-20', 'items' => [['product_ulid' => $f['product']->ulid, 'quantity' => 1]]];
+    $payload = [...managementEdit($f), 'due_date' => '2026-12-20', 'items' => [['product_ulid' => $f['product']->ulid, 'quantity' => 4]]];
     $updated = app(RentalManagementService::class)->update($f['owner'], $f['rental'], $payload);
     expect($updated->items->sole()->unit_price)->toBe(50000)->and($updated->items->sole()->product_snapshot['name'])->toBe('Kebaya')->and($updated->billable_days)->toBe(4)->and($updated->total_amount)->toBe(200000)->and($updated->late_fee_snapshot)->toEqual($f['rental']->late_fee_snapshot)->and($f['product']->refresh()->rented_quantity)->toBe(0);
 });
@@ -131,7 +131,7 @@ test('initial payment is recorded once and checkout retries do not duplicate rec
 test('additional payment then refund preserve original receipt and balance with independent history', function () {
     $f = managementFixture(); $service = app(RentalManagementService::class);
     $initial = $f['rental']->payments()->sole();
-    $service->update($f['owner'], $f['rental'], [...managementEdit($f), 'due_date' => '2026-12-19', 'expected_total' => 300000, 'payment_confirmed' => true, 'payment_method' => 'transfer']);
+    $service->update($f['owner'], $f['rental'], [...managementEdit($f), 'due_date' => '2026-12-19', 'items' => [['product_ulid' => $f['product']->ulid, 'quantity' => 6]], 'expected_total' => 300000, 'payment_confirmed' => true, 'payment_method' => 'transfer']);
     $result = $service->update($f['owner'], $f['rental'], [...managementEdit($f), 'discount' => 50000, 'discount_reason' => 'Koreksi', 'expected_total' => 150000, 'payment_confirmed' => true, 'payment_method' => 'qris']);
     expect($result->total_amount)->toBe(150000)->and((int) $result->payments()->sum('amount'))->toBe(150000)
         ->and($result->payments()->orderBy('id')->pluck('amount')->all())->toBe([200000, 100000, -150000])
@@ -142,7 +142,7 @@ test('additional payment then refund preserve original receipt and balance with 
 
 test('correction rejects stale totals and missing or inactive payment methods', function () {
     $f = managementFixture(); $service = app(RentalManagementService::class);
-    $payload = [...managementEdit($f), 'due_date' => '2026-12-19', 'expected_total' => 300000, 'payment_confirmed' => true, 'payment_method' => 'cash'];
+    $payload = [...managementEdit($f), 'due_date' => '2026-12-19', 'items' => [['product_ulid' => $f['product']->ulid, 'quantity' => 6]], 'expected_total' => 300000, 'payment_confirmed' => true, 'payment_method' => 'cash'];
     expect(fn () => $service->update($f['owner'], $f['rental'], [...$payload, 'expected_total' => 1]))->toThrow(ValidationException::class);
     expect(fn () => $service->update($f['owner'], $f['rental'], [...$payload, 'payment_method' => null]))->toThrow(ValidationException::class);
     \App\Models\PaymentMethod::where('code', 'cash')->sole()->update(['is_active' => false]);
@@ -179,7 +179,7 @@ test('ledger insert failure rolls back correction and rental history', function 
     $f = managementFixture(); $count = $f['product']->histories()->count();
     \App\Models\RentalPayment::creating(fn () => throw new RuntimeException('Ledger failure'));
     try {
-        expect(fn () => app(RentalManagementService::class)->update($f['owner'], $f['rental'], [...managementEdit($f), 'items' => [['product_ulid' => $f['product']->ulid, 'quantity' => 1]], 'expected_total' => 100000, 'payment_confirmed' => true, 'payment_method' => 'cash']))->toThrow(RuntimeException::class, 'Ledger failure');
+        expect(fn () => app(RentalManagementService::class)->update($f['owner'], $f['rental'], [...managementEdit($f), 'items' => [['product_ulid' => $f['product']->ulid, 'quantity' => 2]], 'expected_total' => 100000, 'payment_confirmed' => true, 'payment_method' => 'cash']))->toThrow(RuntimeException::class, 'Ledger failure');
     } finally {
         \Illuminate\Support\Facades\Event::forget('eloquent.creating: '.\App\Models\RentalPayment::class);
     }
@@ -213,7 +213,7 @@ test('checkout ledger failure rolls back rental and leaves master untouched', fu
 test('correction and cancellation accept absent reasons without bypassing cash confirmations', function () {
     $f = managementFixture();
     $service = app(RentalManagementService::class);
-    $payload = [...managementEdit($f), 'due_date' => '2026-12-19', 'expected_total' => 300000, 'payment_confirmed' => true, 'payment_method' => 'transfer'];
+    $payload = [...managementEdit($f), 'due_date' => '2026-12-19', 'items' => [['product_ulid' => $f['product']->ulid, 'quantity' => 6]], 'expected_total' => 300000, 'payment_confirmed' => true, 'payment_method' => 'transfer'];
     unset($payload['reason']);
     expect(fn () => $service->update($f['owner'], $f['rental'], [...$payload, 'payment_confirmed' => false]))->toThrow(ValidationException::class);
     $service->update($f['owner'], $f['rental'], $payload);

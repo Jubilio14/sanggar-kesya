@@ -39,7 +39,7 @@ test('monitoring counts only active allocations and groups due dates using Jakar
     $future = monitoringRental($f, '2026-12-19', '2026-12-21', 4);
     $complete = monitoringRental($f, '2026-12-15', '2026-12-16');
     app(RentalReturnService::class)->complete($f['cashier'], $complete, [
-        'revision' => $complete->histories()->max('id'), 'items' => [['product_ulid' => $f['product']->ulid, 'quantity' => 1]], 'stock_confirmed' => true,
+        'revision' => $complete->histories()->max('id'), 'items' => [['product_ulid' => $f['product']->ulid, 'quantity' => 1]], 'stock_confirmed' => true, 'returned_by_name' => 'Pengembali',
     ]);
     $cancelled = monitoringRental($f, '2026-12-15', '2026-12-17');
     app(RentalManagementService::class)->cancel($f['owner'], $cancelled, [

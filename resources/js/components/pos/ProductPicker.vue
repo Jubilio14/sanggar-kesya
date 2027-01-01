@@ -10,8 +10,8 @@ import ProductThumbnail from '@/components/pos/ProductThumbnail.vue';
 import { effectiveDailyRate, rupiah, type Product } from '@/lib/rentalPos';
 import { index } from '@/routes/pos/products';
 
-defineProps<{ disabled: boolean; terminal?: boolean; defaultRate: number | null }>();
-function price(p: Product, rate: number | null) { const value = effectiveDailyRate(p, rate); return value === null ? 'Tarif belum diatur' : rupiah(value) + '/hari'; }
+defineProps<{ disabled: boolean; terminal?: boolean; dailyPricing?: boolean; defaultRate: number | null }>();
+function price(p: Product, rate: number | null, daily = false) { const value = effectiveDailyRate(p, rate); return value === null ? 'Tarif belum diatur' : rupiah(value) + (daily ? '/hari' : '/barang'); }
 const emit = defineEmits<{ add: [product: Product, trigger: HTMLElement] }>();
 const { search, results, loading, error, load, meta, go } = usePosSearch<Product>(index().url);
 defineExpose({ refresh: load });
@@ -37,14 +37,14 @@ defineExpose({ refresh: load });
                     :disabled="disabled" :aria-label="'Tambah ' + product.name"
                     class="pos-product-tile" @click="emit('add', product, $event.currentTarget as HTMLElement)">
                     <ProductThumbnail :src="product.image_url" class="pos-product-media" />
-                    <span class="min-w-0 max-w-full break-words text-left leading-snug"><span class="block text-sm font-semibold sm:text-base">{{ product.name }}</span><span class="mt-1 block text-xs font-medium text-muted-foreground">{{ price(product, defaultRate) }}</span></span>
+                    <span class="min-w-0 max-w-full break-words text-left leading-snug"><span class="block text-sm font-semibold sm:text-base">{{ product.name }}</span><span class="mt-1 block text-xs font-medium text-muted-foreground">{{ price(product, defaultRate, dailyPricing) }}</span></span>
                     <span class="ml-auto grid size-8 shrink-0 place-items-center rounded-full bg-accent text-accent-foreground"><Plus class="size-[18px]" /></span>
                 </button>
             </div>
             <div v-else class="divide-y rounded-lg border">
                 <article v-for="product in results" :key="product.ulid" class="flex min-w-0 items-center gap-3 p-3 hover:bg-muted/50">
                     <ProductThumbnail :src="product.image_url" class="size-11" />
-                    <div class="min-w-0 flex-1"><h3 class="break-words text-sm font-medium">{{ product.name }}</h3><p class="text-xs text-muted-foreground">{{ price(product, defaultRate) }}</p></div>
+                    <div class="min-w-0 flex-1"><h3 class="break-words text-sm font-medium">{{ product.name }}</h3><p class="text-xs text-muted-foreground">{{ price(product, defaultRate, dailyPricing) }}</p></div>
                     <Button type="button" variant="outline" size="sm" :disabled="disabled" class="shrink-0" @click="emit('add', product, $event.currentTarget as HTMLElement)"><Plus class="size-4" /> Tambah</Button>
                 </article>
             </div>

@@ -2,7 +2,7 @@ import { computed, onMounted, onScopeDispose, ref, shallowRef, watch } from 'vue
 import { router } from '@inertiajs/vue3';
 import { toast } from 'vue-sonner';
 import { errorText, posApi, PosApiError } from '@/lib/posApi';
-import { durationDays, requestId, effectiveDailyRate, paymentQuote, cashQuote, parseCartItemDraft, MAX_CART_LINES, MAX_CART_QUANTITY, MAX_ITEM_NOTES, type CartItemDraft, type PaymentMode, type CartLine, type Customer, type RentalPolicy, type PaymentMethod, type Product, type RentalPayload, type RentalResult } from '@/lib/rentalPos';
+import { durationDays, requestId, effectiveLineRate, validUnitPrice, affiliationPayload, type Affiliation, paymentQuote, cashQuote, parseCartItemDraft, MAX_CART_LINES, MAX_CART_QUANTITY, MAX_ITEM_NOTES, type CartItemDraft, type PaymentMode, type CartLine, type Customer, type RentalPolicy, type PaymentMethod, type Product, type RentalPayload, type RentalResult } from '@/lib/rentalPos';
 import { index as paymentIndex } from '@/routes/pos/payment-methods';
 import { show as policyShow } from '@/routes/pos/late-fee-policy';
 import { index as productsIndex } from '@/routes/pos/products';
@@ -11,6 +11,7 @@ import { store } from '@/routes/pos/rentals';
 export function useRentalCheckout(today: string) {
     const cart = ref<CartLine[]>([]);
     const customer = ref<Customer | null>(null);
+    const affiliation = ref<Affiliation>({}), pickupName = ref(''), transactionRate = ref<number | null>(null);
     const pickup = ref(today), due = ref(today);
     const discountMode = ref<'normal' | 'discount' | 'free'>('normal');
     const discountInput = ref<number | string>('');
@@ -24,8 +25,9 @@ export function useRentalCheckout(today: string) {
     const duration = computed(() => durationDays(pickup.value, due.value));
     const validDates = computed(() => Number.isFinite(duration.value) && duration.value >= 0 && duration.value <= 366);
     const days = computed(() => validDates.value ? Math.max(1, duration.value) : 1);
-    const rate = computed(() => policy.value?.daily_rate ?? null);
-    const subtotal = computed(() => cart.value.reduce((sum, line) => sum + (effectiveDailyRate(line, rate.value) ?? 0) * line.quantity * days.value, 0));
+    const rate = computed(() => transactionRate.value ?? policy.value?.daily_rate ?? null);
+    const pricesReady = computed(() => cart.value.every(l => validUnitPrice(effectiveLineRate(l, rate.value))));
+    const subtotal = computed(() => cart.value.reduce((sum, line) => sum + (effectiveLineRate(line, rate.value) ?? 0) * line.quantity, 0));
     const discount = computed(() => discountMode.value === 'free' ? subtotal.value : discountMode.value === 'discount' ? Number(discountInput.value) : 0);
     const validDiscount = computed(() => Number.isSafeInteger(discount.value) && discount.value >= 0 && discount.value <= subtotal.value && (discountMode.value !== 'discount' || discount.value > 0));
     const total = computed(() => validDiscount.value ? subtotal.value - discount.value : 0);
@@ -33,7 +35,7 @@ export function useRentalCheckout(today: string) {
     const cashRequired = computed(() => quote.value.valid && quote.value.paid > 0 && payment.value === 'cash');
     const cash = computed(() => cashQuote(quote.value.paid, cashTendered.value));
     watch([payment, () => quote.value.mode, () => quote.value.paid], () => { cashTendered.value = ''; });
-    const canSubmit = computed(() => !locked.value && !configLoading.value && !configError.value && !!policy.value && rate.value !== null && !!customer.value && cart.value.length > 0 && cart.value.length <= MAX_CART_LINES && cart.value.every(line => !line.unavailable && Number.isInteger(line.quantity) && line.quantity >= 1 && line.quantity <= MAX_CART_QUANTITY && line.notes.length <= MAX_ITEM_NOTES) && validDates.value && Number.isSafeInteger(subtotal.value) && subtotal.value <= 1e12 && validDiscount.value && (discountMode.value === 'normal' || !!reason.value.trim()) && (quote.value.valid && (!cashRequired.value || cash.value.valid) && (quote.value.paid === 0 || methods.value.some(m => m.code === payment.value))));
+    const canSubmit = computed(() => !locked.value && !configLoading.value && !configError.value && !!policy.value && pricesReady.value && !!customer.value && !!pickupName.value.trim() && cart.value.length > 0 && cart.value.length <= MAX_CART_LINES && cart.value.every(line => !line.unavailable && Number.isInteger(line.quantity) && line.quantity >= 1 && line.quantity <= MAX_CART_QUANTITY && line.notes.length <= MAX_ITEM_NOTES) && validDates.value && Number.isSafeInteger(subtotal.value) && subtotal.value <= 1e12 && validDiscount.value && (discountMode.value === 'normal' || !!reason.value.trim()) && (quote.value.valid && (!cashRequired.value || cash.value.valid) && (quote.value.paid === 0 || methods.value.some(m => m.code === payment.value))));
     let configController: AbortController | undefined;
     async function loadConfig() {
         configController?.abort();
@@ -58,7 +60,7 @@ export function useRentalCheckout(today: string) {
     }
     function add(product: Product, draft: CartItemDraft): boolean {
         if (locked.value || configLoading.value) return false;
-        const valid = parseCartItemDraft(draft.quantity, draft.notes);
+        const valid = parseCartItemDraft(draft.quantity, draft.notes, draft.unit_price_override ?? null);
         if (!valid) return false;
         if (cart.value.length >= MAX_CART_LINES) { toast.error('Maksimal 100 baris barang.'); return false; }
         const needsRefresh = cart.value.some(l => l.ulid === product.ulid && (l.daily_rate_override !== product.daily_rate_override || l.unavailable));
@@ -71,7 +73,7 @@ export function useRentalCheckout(today: string) {
     }
     function edit(key: string, draft: CartItemDraft): boolean {
         if (locked.value || configLoading.value) return false;
-        const valid = parseCartItemDraft(draft.quantity, draft.notes);
+        const valid = parseCartItemDraft(draft.quantity, draft.notes, draft.unit_price_override ?? null);
         const line = cart.value.find(l => l.key === key);
         if (!valid || !line || line.unavailable) return false;
         Object.assign(line, valid);
@@ -83,8 +85,8 @@ export function useRentalCheckout(today: string) {
         if (!pending.value) {
             if (!canSubmit.value || !customer.value || !policy.value) return;
             pending.value = {
-                request_id: requestId(), customer_ulid: customer.value.ulid, pickup_date: pickup.value, due_date: due.value,
-                items: cart.value.map(l => ({ product_ulid: l.ulid, quantity: l.quantity, notes: l.notes.trim() || null, expected_unit_price: effectiveDailyRate(l, rate.value)! })),
+                request_id: requestId(), customer_ulid: customer.value.ulid, pricing_mode: 'unit', transaction_rate: transactionRate.value, picked_up_by_name: pickupName.value.trim(), ...affiliationPayload(affiliation.value), pickup_date: pickup.value, due_date: due.value,
+                items: cart.value.map(l => ({ product_ulid: l.ulid, quantity: l.quantity, notes: l.notes.trim() || null, unit_price_override: l.unit_price_override ?? null, expected_unit_price: effectiveLineRate(l, rate.value)! })),
                 discount: discount.value, discount_reason: discountMode.value === 'normal' ? null : reason.value.trim(),
                 cash_tendered: cashRequired.value ? Number(cashTendered.value) : null, payment_mode: quote.value.mode, dp_amount: quote.value.mode === 'dp' ? quote.value.paid : 0,
                 payment_method: quote.value.paid === 0 ? null : payment.value, notes: notes.value.trim() || null,
@@ -111,7 +113,7 @@ export function useRentalCheckout(today: string) {
     }
     function reset() {
         if (!result.value || processing.value || pending.value) return;
-        cart.value = []; customer.value = null; pickup.value = today; due.value = today;
+        cart.value = []; customer.value = null; affiliation.value = {}; pickupName.value = ''; transactionRate.value = null; pickup.value = today; due.value = today;
         paymentMode.value = 'full'; dpInput.value = ''; cashTendered.value = ''; discountMode.value = 'normal'; discountInput.value = ''; reason.value = ''; payment.value = ''; notes.value = '';
         result.value = null; errors.value = {}; message.value = ''; void loadConfig();
     }
@@ -123,5 +125,5 @@ export function useRentalCheckout(today: string) {
         removeGuard = router.on('before', () => !dirty.value || window.confirm(pending.value ? 'Status transaksi belum pasti. Keluar dapat menghilangkan ID permintaan untuk mencoba ulang. Tetap keluar?' : 'Keranjang belum disimpan. Tinggalkan halaman?'));
     });
     onScopeDispose(() => { configController?.abort(); window.removeEventListener('beforeunload', beforeUnload); removeGuard?.(); });
-    return { cart, customer, pickup, due, discountMode, discountInput, reason, payment, paymentMode, dpInput, quote, cashTendered, cashRequired, notes, methods, policy, configLoading, configError, processing, pending, uncertain, result, errors, message, locked, duration, validDates, days, rate, subtotal, discount, validDiscount, total, canSubmit, loadConfig, add, edit, remove, submit, reset };
+    return { cart, customer, affiliation, pickupName, transactionRate, pricesReady, pickup, due, discountMode, discountInput, reason, payment, paymentMode, dpInput, quote, cashTendered, cashRequired, notes, methods, policy, configLoading, configError, processing, pending, uncertain, result, errors, message, locked, duration, validDates, days, rate, subtotal, discount, validDiscount, total, canSubmit, loadConfig, add, edit, remove, submit, reset };
 }

@@ -31,6 +31,9 @@ const preview = computed(() => {
         if (!tokens.includes(key) && !(key === 'status' && tokens.includes('payment_status'))) body += '\n' + label + ': {{ ' + key + ' }}';
     }
     if (!tokens.includes('cash_details')) body += '\n{{ cash_details }}';
+    for (const [key, label] of Object.entries({ institution_name: 'Instansi', institution_group_name: 'Unit / bagian', picked_up_by_name: 'Pengambil', returned_by_name: 'Pengembali' })) {
+        if (values[key] && !tokens.includes(key)) body += '\n' + label + ': {{ ' + key + ' }}';
+    }
     return body.replace(/\{\{\s*([a-z_]+)\s*\}\}/g, (token, name: string) => values[name] ?? token);
 });
 function token(key: string) { return '{{ ' + key + ' }}'; }

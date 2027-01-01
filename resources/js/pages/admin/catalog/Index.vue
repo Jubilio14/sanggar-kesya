@@ -111,7 +111,7 @@ watch(open, value => { if (!value) clearPreview(); });
 onScopeDispose(clearPreview);
 function rateText(item: Product) {
     const rate = effectiveDailyRate(item, props.default_daily_rate);
-    return rate === null ? 'Belum diatur' : rupiah(rate) + ' /hari';
+    return rate === null ? 'Belum diatur' : rupiah(rate) + ' /barang';
 }
 function openForm(item: Product | null = null, trigger: HTMLElement | null = null) {
     stopFilter();
@@ -169,7 +169,7 @@ function submit() {
         <div class="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border bg-card px-4 py-3 text-sm">
             <span class="text-muted-foreground">Harga default</span>
             <strong class="font-semibold tabular-nums">{{ default_daily_rate === null ? 'Belum diatur' : rupiah(default_daily_rate) }}</strong>
-            <span v-if="default_daily_rate !== null" class="text-xs text-muted-foreground">/ barang / hari</span>
+            <span v-if="default_daily_rate !== null" class="text-xs text-muted-foreground">/ barang / sewa</span>
         </div>
 
         <StickyFilter>
@@ -281,7 +281,7 @@ function submit() {
             </DialogHeader>
             <form class="space-y-4" @submit.prevent="saveRate">
                 <div class="space-y-2">
-                    <Label for="default-rate" required>Harga per barang per hari</Label>
+                    <Label for="default-rate" required>Harga per barang</Label>
                     <div class="relative">
                         <span class="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-sm text-muted-foreground">Rp</span>
                         <Input id="default-rate" v-model="rateForm.daily_rate" type="number" :min="minDefaultRate" :max="maxDefaultRate" :step="defaultRateStep" aria-describedby="default-rate-help" required class="pl-10" :disabled="rateForm.processing" />
@@ -290,8 +290,8 @@ function submit() {
                     <InputError :message="rateForm.errors.daily_rate" />
                 </div>
                 <div v-if="validRate" class="flex flex-wrap items-center justify-between gap-2 rounded-md bg-muted px-3 py-3 text-sm">
-                    <span class="text-muted-foreground">Contoh: 2 barang × 2 hari</span>
-                    <span class="font-semibold tabular-nums">{{ rupiah(Number(rateForm.daily_rate) * 4) }}</span>
+                    <span class="text-muted-foreground">Contoh: 2 barang</span>
+                    <span class="font-semibold tabular-nums">{{ rupiah(Number(rateForm.daily_rate) * 2) }}</span>
                 </div>
                 <InputError :message="rateForm.errors.revision" />
                 <p v-if="rateForm.errors.revision" class="text-xs text-muted-foreground">Tutup dialog dan buka kembali untuk menggunakan pengaturan terbaru.</p>
@@ -308,12 +308,12 @@ function submit() {
             <form class="space-y-4" @submit.prevent="submit">
                 <div class="space-y-2"><Label for="product-name" required>Nama jenis barang</Label><Input id="product-name" v-model="form.name" required maxlength="160" :disabled="form.processing" /><InputError :message="form.errors.name" /></div>
                 <div class="space-y-2">
-                    <Label for="price-mode" required>Tarif sewa harian</Label>
+                    <Label for="price-mode" required>Tarif sewa per barang</Label>
                     <select id="price-mode" v-model="mode" :disabled="form.processing" class="h-10 w-full rounded-md border bg-background px-3 text-sm" @change="form.clearErrors('daily_rate_override')">
-                        <option value="default">Tarif default{{ default_daily_rate === null ? ' (belum diatur)' : ' — ' + rupiah(default_daily_rate) + '/hari' }}</option>
+                        <option value="default">Tarif default{{ default_daily_rate === null ? ' (belum diatur)' : ' — ' + rupiah(default_daily_rate) + '/barang' }}</option>
                         <option value="custom">Tarif khusus barang</option>
                     </select>
-                    <div v-if="mode === 'custom'" class="space-y-1"><Label for="product-price" required>Nominal (Rp per unit/hari)</Label><Input id="product-price" v-model="form.daily_rate_override" type="number" min="1" max="1000000000" step="1" required :disabled="form.processing" /></div>
+                    <div v-if="mode === 'custom'" class="space-y-1"><Label for="product-price" required>Nominal (Rp per unit/barang)</Label><Input id="product-price" v-model="form.daily_rate_override" type="number" min="1" max="1000000000" step="1" required :disabled="form.processing" /></div>
                     <InputError :message="form.errors.daily_rate_override" />
                 </div>
                 <div class="space-y-2">

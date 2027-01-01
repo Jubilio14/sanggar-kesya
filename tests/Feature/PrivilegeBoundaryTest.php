@@ -6,6 +6,7 @@ use App\Models\Rental;
 use App\Models\User;
 use App\Services\CatalogService;
 use App\Services\CustomerService;
+use App\Services\InstitutionService;
 use App\Services\RentalService;
 use App\Services\UserAccountService;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -29,10 +30,14 @@ test('every privileged route denies cashier requests for existing and unknown pu
     $f = privilegeFixture();
     $rental = app(RentalService::class)->create($f['owner'], $f['payload']);
     $method = PaymentMethod::where('code', 'cash')->sole();
+    $institutions = app(InstitutionService::class);
+    $institution = $institutions->save($f['owner'], ['name' => 'Instansi security']);
+    $group = $institutions->saveGroup($f['owner'], $institution, ['name' => 'Kelas security']);
     $this->actingAs($f['cashier']);
     // Enumerate the actual route registry, so future admin routes also get tested.
     $keys = ['user' => $f['owner']->ulid, 'product' => $f['product']->ulid,
-        'customer' => $f['customer']->ulid, 'paymentMethod' => $method->ulid, 'rental' => $rental->ulid];
+        'customer' => $f['customer']->ulid, 'paymentMethod' => $method->ulid, 'rental' => $rental->ulid,
+        'institution' => $institution->ulid, 'group' => $group->ulid];
     foreach (app('router')->getRoutes() as $route) {
         $name = $route->getName();
         if (! str_starts_with($name ?? '', 'admin.') && ! in_array($name, ['pos.rentals.update', 'pos.rentals.cancel'], true)) continue;
@@ -75,7 +80,7 @@ test('checkout rejects server owned fields and nested forged prices without any 
     $this->postJson(route('pos.rentals.store'), [...$f['payload'], 'items' => [[...$f['payload']['items'][0], 'unit_price' => 1]]])
         ->assertUnprocessable()->assertJsonValidationErrors('items.0');
     expect(Rental::count())->toBe(0)->and($f['product']->fresh()->rented_quantity)->toBe(0);
-    $this->postJson(route('pos.rentals.store'), $f['payload'])->assertCreated()->assertJsonPath('data.total_amount', 200000);
+    $this->postJson(route('pos.rentals.store'), $f['payload'])->assertCreated()->assertJsonPath('data.total_amount', 100000);
     $rental = Rental::sole();
     expect($rental->created_by)->toBe($f['cashier']->id)->and($rental->histories()->sole()->actor_id)->toBe($f['cashier']->id);
 });

@@ -8,10 +8,12 @@ import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import InputError from '@/components/InputError.vue';
 import { errorText, posApi, PosApiError } from '@/lib/posApi';
-import type { Customer } from '@/lib/rentalPos';
+import { affiliationPayload, type Affiliation, type Customer } from '@/lib/rentalPos';
+import InstitutionPicker from '@/components/customers/InstitutionPicker.vue';
 import { store } from '@/routes/pos/customers';
 const props = defineProps<{ open: boolean; seed: string }>();
 const emit = defineEmits<{ 'update:open': [value: boolean]; created: [customer: Customer]; uncertain: [phone: string] }>();
+const affiliation = ref<Affiliation>({});
 const form = reactive({ name: '', phone: '', address: '', notes: '' });
 const errors = ref<Record<string, string[]>>({});
 const message = ref('');
@@ -19,6 +21,7 @@ const processing = ref(false);
 const uncertain = ref(false);
 watch(() => props.open, (open) => {
     if (!open) return;
+    affiliation.value = {};
     Object.assign(form, { name: '', phone: '', address: '', notes: '' });
     if (/^[+\d\s().-]+$/.test(props.seed)) form.phone = props.seed;
     else form.name = props.seed;
@@ -34,7 +37,7 @@ async function submit() {
     if (processing.value || uncertain.value) return;
     processing.value = true; errors.value = {}; message.value = '';
     try {
-        const customer = await posApi<Customer>(store().url, { ...form });
+        const customer = await posApi<Customer>(store().url, { ...form, ...affiliationPayload(affiliation.value) });
         emit('created', customer); emit('update:open', false);
         toast.success('Pelanggan ditambahkan dan dipilih.');
     } catch (err) {
@@ -53,9 +56,9 @@ async function submit() {
             <DialogDescription>Pelanggan baru langsung dipilih tanpa menghapus keranjang.</DialogDescription>
             </DialogHeader>
             <form class="flex min-h-0 flex-col gap-3" @submit.prevent="submit"><ScrollRegion label="Isi form kasir" viewport-class="min-h-0"><div class="space-y-4 p-0.5">
-                <fieldset :disabled="processing || uncertain" class="space-y-3">
+                <fieldset :disabled="processing || uncertain" class="space-y-3"><InstitutionPicker v-model="affiliation" :disabled="processing || uncertain" />
                     <div class="grid gap-2">
-                    <Label for="pos-customer-name" required>Nama pelanggan</Label>
+                    <Label for="pos-customer-name" required>Nama pelanggan / kontak</Label>
                     <Input id="pos-customer-name" v-model="form.name" required maxlength="160" />
                     <InputError :message="errors.name?.[0]" />
                     </div>

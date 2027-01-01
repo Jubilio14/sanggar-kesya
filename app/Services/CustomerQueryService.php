@@ -33,17 +33,17 @@ class CustomerQueryService
 
     public function posPresent(Customer $customer): array
     {
-        return $customer->only(['ulid', 'name', 'phone']);
+        return [...$customer->only(['ulid', 'name', 'phone']), ...array_filter($customer->affiliation(), fn ($value) => $value !== null)];
     }
 
     private function search(string $search): \Illuminate\Database\Eloquent\Builder
     {
-        $query = Customer::query();
+        $query = Customer::query()->with(['institution', 'institutionGroup']);
         if ($search !== '') {
             $pattern = '%'.$this->escapeLike($search).'%';
             $phone = CustomerData::normalizePhone($search);
             $query->where(function ($q) use ($pattern, $phone) {
-                $q->whereRaw("name LIKE ? ESCAPE '!'", [$pattern]);
+                $q->whereRaw("name LIKE ? ESCAPE '!'", [$pattern])->orWhereHas('institution', fn ($i) => $i->whereRaw("name LIKE ? ESCAPE '!'", [$pattern]))->orWhereHas('institutionGroup', fn ($i) => $i->whereRaw("name LIKE ? ESCAPE '!'", [$pattern]));
                 if (preg_match('/\A\+?[0-9]+\z/', $phone)) {
                     $q->orWhereRaw("phone LIKE ? ESCAPE '!'", ['%'.$this->escapeLike($phone).'%']);
                 }
@@ -54,7 +54,7 @@ class CustomerQueryService
 
     public function present(Customer $customer): array
     {
-        return $customer->only(['ulid', 'name', 'phone', 'address', 'notes', 'is_active']);
+        return [...$customer->only(['ulid', 'name', 'phone', 'address', 'notes', 'is_active']), ...array_filter($customer->affiliation(), fn ($value) => $value !== null)];
     }
 
     public function history(Customer $customer): LengthAwarePaginator

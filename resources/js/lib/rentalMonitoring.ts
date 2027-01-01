@@ -6,6 +6,7 @@ export type MonitoringRow = PaymentState & {
     ulid: string;
     receipt_number: string;
     customer_snapshot: Customer;
+    picked_up_by_name?: string | null;
     pickup_date: string;
     due_date: string;
     period: Exclude<MonitoringPeriod, 'all'>;

@@ -37,7 +37,7 @@ Penerimaan bersih: {{ net }}
 {{ footer }}
 TEXT;
 
-    public const VARIABLES = ['store_name', 'store_address', 'store_phone', 'footer', 'reference', 'status', 'customer_name', 'customer_phone', 'pickup_date', 'due_date', 'days', 'items', 'subtotal', 'discount', 'total', 'payment_method', 'late_fee', 'refunded', 'net', 'returned_at', 'payment_status', 'paid_amount', 'balance_due', 'dp_amount', 'settlement_amount', 'settlement_method', 'cash_details'];
+    public const VARIABLES = ['store_name', 'store_address', 'store_phone', 'footer', 'reference', 'status', 'customer_name', 'customer_phone', 'pickup_date', 'due_date', 'days', 'items', 'subtotal', 'discount', 'total', 'payment_method', 'late_fee', 'refunded', 'net', 'returned_at', 'payment_status', 'paid_amount', 'balance_due', 'dp_amount', 'settlement_amount', 'settlement_method', 'cash_details', 'institution_name', 'institution_group_name', 'picked_up_by_name', 'returned_by_name'];
 
     public const REQUIRED = ['reference', 'status', 'customer_name', 'pickup_date', 'due_date', 'items', 'subtotal', 'discount', 'total', 'late_fee', 'refunded', 'net'];
 
@@ -87,6 +87,16 @@ TEXT;
         }
         if (! preg_match('/\{\{\s*cash_details\s*\}\}/', $body)) {
             $body .= "\n{{ cash_details }}";
+        }
+        return $body;
+    }
+
+    public static function withIdentityDetails(string $body, array $values): string
+    {
+        foreach (['institution_name' => 'Instansi', 'institution_group_name' => 'Unit / bagian', 'picked_up_by_name' => 'Pengambil', 'returned_by_name' => 'Pengembali'] as $key => $label) {
+            if (! empty($values[$key]) && ! preg_match('/\{\{\s*'.$key.'\s*\}\}/', $body)) {
+                $body .= "\n".$label.': {{ '.$key.' }}';
+            }
         }
         return $body;
     }

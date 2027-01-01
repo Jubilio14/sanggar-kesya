@@ -19,7 +19,8 @@ import { dashboard } from '@/routes/admin';
 import { index, show } from '@/routes/admin/customers';
 
 defineOptions({ layout: { breadcrumbs: [{ title: 'Admin Panel', href: dashboard() }, { title: 'Pelanggan', href: index() }] } });
-type Customer = { ulid: string; name: string; phone: string; address: string | null; notes: string | null; is_active: boolean };
+import { institutionLabel, type Affiliation } from '@/lib/rentalPos';
+type Customer = Affiliation & { ulid: string; name: string; phone: string; address: string | null; notes: string | null; is_active: boolean };
 const props = defineProps<{
     rows: PageMeta & { data: Customer[]; total: number; current_page: number; last_page: number; prev_page_url: string | null; next_page_url: string | null };
     filters: { search: string; status: string };
@@ -61,7 +62,7 @@ function resetFilters() {
                     <Label for="customer-search">Pencarian</Label>
                     <div class="relative">
                         <Search class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-                        <Input id="customer-search" v-model="filters.search" maxlength="100" placeholder="Nama atau nomor HP…" class="pl-9" />
+                        <Input id="customer-search" v-model="filters.search" maxlength="100" placeholder="Nama, nomor HP, instansi…" class="pl-9" />
                     </div>
                 </div>
                 <div class="min-w-0 flex-[1_1_9rem] space-y-1 @min-[34rem]:max-w-48">
@@ -89,7 +90,7 @@ function resetFilters() {
                             </div>
                             <div class="min-w-0 space-y-1">
                                 <h2 class="text-sm font-semibold [overflow-wrap:anywhere]">{{ item.name }}</h2>
-                                <p class="text-sm tabular-nums [overflow-wrap:anywhere]">{{ item.phone }}</p>
+                                <p class="text-sm tabular-nums [overflow-wrap:anywhere]">{{ item.phone }}</p><p v-if="institutionLabel(item)" class="text-xs text-muted-foreground">{{ institutionLabel(item) }}</p>
                                 <p v-if="item.address" class="line-clamp-2 text-xs text-muted-foreground [overflow-wrap:anywhere]">{{ item.address }}</p>
                                 <span class="inline-flex items-center gap-1.5 text-xs font-medium"
                                     :class="item.is_active ? 'text-green-700 dark:text-green-400' : 'text-muted-foreground'">
@@ -131,7 +132,7 @@ function resetFilters() {
                                         <span class="min-w-0 font-semibold [overflow-wrap:anywhere]">{{ item.name }}</span>
                                     </div>
                                 </th>
-                                <td class="px-4 py-3 tabular-nums [overflow-wrap:anywhere]">{{ item.phone }}</td>
+                                <td class="px-4 py-3 tabular-nums [overflow-wrap:anywhere]">{{ item.phone }}<p v-if="institutionLabel(item)" class="text-xs text-muted-foreground">{{ institutionLabel(item) }}</p></td>
                                 <td class="px-4 py-3 text-muted-foreground">
                                     <span class="line-clamp-2 [overflow-wrap:anywhere]" :title="item.address ?? undefined">{{ item.address || '—' }}</span>
                                 </td>

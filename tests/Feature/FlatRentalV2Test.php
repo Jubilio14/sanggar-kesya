@@ -52,7 +52,7 @@ test('only superadmin can configure the required flat rate; unconfigured checkou
 test('flat pricing permits repeated types and independent notes without touching old stock, including on retry', function () {
     $f = flatV2Fixture(); flatV2Rate($f['owner'], 50000);
     $this->actingAs($f['cashier'])->getJson(route('pos.products.index'))->assertOk()->assertJsonCount(2, 'data')->assertJsonMissingPath('data.0.available_quantity')->assertJsonMissingPath('data.0.rental_price');
-    $this->postJson(route('pos.rentals.store'), $f['input'])->assertCreated()->assertJsonPath('data.total_amount', 400000)->assertJsonCount(3, 'data.items');
+    $this->postJson(route('pos.rentals.store'), $f['input'])->assertCreated()->assertJsonPath('data.total_amount', 200000)->assertJsonCount(3, 'data.items');
     $rental = Rental::sole();
     expect($rental->items()->pluck('unit_price')->unique()->values()->all())->toBe([50000])
         ->and($rental->items()->pluck('ulid')->unique()->count())->toBe(3)
@@ -61,11 +61,11 @@ test('flat pricing permits repeated types and independent notes without touching
         ->and($f['kebaya']->histories()->count())->toBe(1);
     $this->get(route('pos.rentals.receipt', $rental))->assertOk()->assertSee('Maroon, L')->assertSee('<b>Sage, M</b>')->assertDontSee('<b>Sage, M</b>', false);
     flatV2Rate($f['owner'], 75000);
-    $this->postJson(route('pos.rentals.store'), [...$f['input'], 'items' => array_reverse($f['input']['items'])])->assertOk()->assertJsonPath('data.total_amount', 400000);
+    $this->postJson(route('pos.rentals.store'), [...$f['input'], 'items' => array_reverse($f['input']['items'])])->assertOk()->assertJsonPath('data.total_amount', 200000);
     $changed = $f['input']; $changed['items'][0]['notes'] = 'Changed';
     $this->postJson(route('pos.rentals.store'), $changed)->assertUnprocessable()->assertJsonValidationErrors('request_id');
     $this->postJson(route('pos.rentals.store'), [...$f['input'], 'request_id' => (string) Str::uuid(), 'expected_policy_revision' => 2])->assertUnprocessable()->assertJsonValidationErrors('expected_policy_revision');
-    $this->postJson(route('pos.rentals.store'), [...$f['input'], 'request_id' => (string) Str::uuid()])->assertCreated()->assertJsonPath('data.total_amount', 600000);
+    $this->postJson(route('pos.rentals.store'), [...$f['input'], 'request_id' => (string) Str::uuid()])->assertCreated()->assertJsonPath('data.total_amount', 300000);
 });
 
 test('correction preserves original rate and independent line IDs; return rejects ambiguous or repeated IDs', function () {
@@ -76,11 +76,11 @@ test('correction preserves original rate and independent line IDs; return reject
     $items = $rental->items->map(fn ($i) => ['item_ulid' => $i->ulid, 'product_ulid' => $i->product_snapshot['ulid'], 'quantity' => $i->quantity, 'notes' => $i->notes])->all();
     flatV2Rate($f['owner'], 75000);
     $items[0]['notes'] = 'Catatan koreksi';
-    $edit = ['revision' => $rental->histories()->max('id'), 'pickup_date' => '2026-12-16', 'due_date' => '2026-12-18', 'items' => $items, 'discount' => 0, 'reason' => 'Perbaiki catatan', 'stock_confirmed' => true, 'expected_total' => 400000];
+    $edit = ['revision' => $rental->histories()->max('id'), 'pickup_date' => '2026-12-16', 'due_date' => '2026-12-18', 'items' => $items, 'discount' => 0, 'reason' => 'Perbaiki catatan', 'stock_confirmed' => true, 'expected_total' => 200000];
     $rental = app(RentalManagementService::class)->update($f['owner'], $rental, $edit);
     expect($rental->items()->where('ulid', $items[0]['item_ulid'])->sole()->notes)->toBe('Catatan koreksi')
-        ->and($rental->total_amount)->toBe(400000)->and($rental->payments()->count())->toBe(1);
-    $return = ['revision' => $rental->histories()->max('id'), 'stock_confirmed' => true,
+        ->and($rental->total_amount)->toBe(200000)->and($rental->payments()->count())->toBe(1);
+    $return = ['revision' => $rental->histories()->max('id'), 'stock_confirmed' => true, 'returned_by_name' => 'Pengembali',
         'items' => $rental->items->map(fn ($i) => ['item_ulid' => $i->ulid, 'quantity' => $i->quantity])->all()];
     $service = app(RentalReturnService::class);
     expect(fn () => $service->complete($f['cashier'], $rental, [...$return, 'items' => [$return['items'][0], $return['items'][0], $return['items'][2]]]))->toThrow(ValidationException::class);

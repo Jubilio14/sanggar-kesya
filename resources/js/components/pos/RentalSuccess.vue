@@ -16,9 +16,9 @@ const emit = defineEmits<{ next: [] }>();
         <CheckCircle2 v-if="result.status !== 'cancelled'" class="mb-3 size-9 text-green-700 dark:text-green-400" /><h2 class="text-xl font-semibold">{{ result.status === 'cancelled' ? 'Transaksi sebelumnya telah dibatalkan' : 'Transaksi tersimpan' }}</h2>
         <p class="mt-1 break-all text-xs text-muted-foreground">No. nota: {{ result.receipt_number }}</p>
         </div>
-        <p class="break-words font-medium">{{ result.customer_snapshot.name }}</p>
+        <p class="break-words font-medium">{{ result.customer_snapshot.name }}</p><p v-if="result.customer_snapshot.institution_name" class="text-sm">{{ result.customer_snapshot.institution_name }} {{ result.customer_snapshot.institution_group_name ?? '' }}</p><p v-if="result.picked_up_by_name" class="text-sm">Pengambil: {{ result.picked_up_by_name }}</p>
         <p class="text-sm">{{ result.pickup_date }} sampai {{ result.due_date }}</p>
-        <p class="text-sm text-muted-foreground">{{ result.pricing_mode === 'daily' ? `${result.billable_days} hari tarif sewa` : 'Tarif tetap (transaksi lama)' }}</p>
+        <p class="text-sm text-muted-foreground">{{ result.pricing_mode === 'daily' ? `${result.billable_days} hari tarif sewa` : result.pricing_mode === 'unit' ? result.billable_days + ' hari · Tarif per barang' : 'Tarif tetap (transaksi lama)' }}</p>
         <ScrollRegion label="Rincian barang tersimpan" viewport-class="max-h-[min(38dvh,20rem)]" class="border-y py-2"><div class="space-y-2">
             <div v-for="line in result.items" :key="line.ulid" class="flex flex-wrap justify-between gap-2 text-sm">
             <div><p>{{ line.product_snapshot.name }} × {{ line.quantity }}</p><p v-if="line.notes" class="whitespace-pre-wrap break-words text-sm text-muted-foreground">{{ line.notes }}</p>

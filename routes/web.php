@@ -1,6 +1,8 @@
 <?php
 
 use App\Http\Controllers\Admin\UserController;
+use App\Http\Controllers\Admin\ActivityLogController;
+use App\Http\Controllers\InstitutionController;
 use App\Http\Controllers\Admin\PaymentMethodController;
 use App\Http\Controllers\Admin\RevenueReportController;
 use App\Http\Controllers\Admin\ReceiptTemplateController;
@@ -33,6 +35,9 @@ Route::middleware('auth')->group(function () {
         Route::post('products', [CatalogController::class, 'storeProduct'])->name('products.store');
         Route::patch('products/{product}', [CatalogController::class, 'updateProduct'])->name('products.update');
         Route::get('products/{product}/history', [CatalogController::class, 'productHistory'])->name('products.history');
+        Route::get('institutions', [InstitutionController::class, 'index'])->name('institutions.index');
+        Route::post('institutions/{institution}', [InstitutionController::class, 'update'])->name('institutions.update');
+        Route::post('institutions/{institution}/groups/{group}', [InstitutionController::class, 'updateGroup'])->name('institutions.groups.update');
         Route::get('customers', [CustomerController::class, 'index'])->name('customers.index');
         Route::post('customers', [CustomerController::class, 'store'])->name('customers.store');
         Route::get('customers/{customer}', [CustomerController::class, 'show'])->name('customers.show');
@@ -49,6 +54,8 @@ Route::middleware('auth')->group(function () {
         Route::patch('payment-methods/{paymentMethod}/status', [PaymentMethodController::class, 'status'])->name('payment-methods.status');
         Route::get('revenue-report', [RevenueReportController::class, 'index'])->name('revenue-report.index');
         Route::get('rentals', [RentalManagementController::class, 'adminIndex'])->name('rentals.index');
+        Route::get('activity-log', [ActivityLogController::class, 'index'])->name('activity-log.index');
+        Route::get('activity-log/export', [ActivityLogController::class, 'export'])->middleware('throttle:report-export')->name('activity-log.export');
         Route::get('revenue-report/export', [RevenueReportController::class, 'export'])->middleware('throttle:report-export')->name('revenue-report.export');
         Route::get('users', [UserController::class, 'index'])->name('users.index');
         Route::post('users', [UserController::class, 'store'])->name('users.store');
@@ -60,6 +67,9 @@ Route::middleware('auth')->group(function () {
 
     Route::prefix('pos')->name('pos.')->middleware('throttle:workspace')->group(function () {
         Route::get('/', [WorkspaceController::class, 'pos'])->name('dashboard');
+        Route::get('institutions', [InstitutionController::class, 'options'])->middleware('throttle:pos-search')->name('institutions.index');
+        Route::post('institutions', [InstitutionController::class, 'store'])->middleware('throttle:pos-customer-create')->name('institutions.store');
+        Route::post('institutions/{institution}/groups', [InstitutionController::class, 'storeGroup'])->middleware('throttle:pos-customer-create')->name('institutions.groups.store');
         Route::get('customers', [PosCustomerController::class, 'index'])->middleware('throttle:pos-search')->name('customers.index');
         Route::post('customers', [PosCustomerController::class, 'store'])->middleware('throttle:pos-customer-create')->name('customers.store');
         Route::get('products', [RentalController::class, 'products'])->middleware('throttle:pos-search')->name('products.index');

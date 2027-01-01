@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue';
 import { Minus, Plus, ShoppingBag, Check } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import ScrollRegion from '@/components/shared/ScrollRegion.vue';
@@ -19,20 +20,22 @@ const open = defineModel<boolean>('open', { required: true });
 const emit = defineEmits<{ confirm: [draft: CartItemDraft]; restoreFocus: [] }>();
 const quantity = ref<number | string>(1);
 const notes = ref('');
+const override = ref<number | string>('');
 const editing = computed(() => !!props.item && 'key' in props.item);
 const unavailable = computed(() => !!props.item && 'unavailable' in props.item && props.item.unavailable);
 const dailyRate = computed(() => props.item ? effectiveDailyRate(props.item, props.rate) : null);
-const draft = computed(() => parseCartItemDraft(quantity.value, notes.value));
+const draft = computed(() => parseCartItemDraft(quantity.value, notes.value, override.value));
 const subtotal = computed(() => draft.value && props.validDates && !unavailable.value
-    ? cartItemSubtotal(draft.value.quantity, dailyRate.value, props.days)
+    ? cartItemSubtotal(draft.value.quantity, draft.value.unit_price_override ?? dailyRate.value)
     : null);
-const canConfirm = computed(() => !!props.item && !!draft.value && !props.disabled && !unavailable.value);
+const canConfirm = computed(() => !!props.item && !!draft.value && subtotal.value !== null && !props.disabled && !unavailable.value);
 
 watch(open, value => {
     if (!value) return;
     const item = props.item;
     quantity.value = item && 'key' in item ? item.quantity : 1;
     notes.value = item && 'key' in item ? item.notes : '';
+    override.value = item && 'key' in item ? item.unit_price_override ?? '' : '';
 });
 
 function step(delta: number) {
@@ -69,7 +72,7 @@ function restoreFocus(event: Event) {
                             <ProductThumbnail :src="item.image_url" class="size-16" />
                             <div class="min-w-0 flex-1">
                                 <p class="break-words font-semibold">{{ item.name }}</p>
-                                <p class="mt-1 text-sm text-muted-foreground">{{ dailyRate === null ? 'Tarif belum diatur' : rupiah(dailyRate) + ' / barang / hari' }}</p>
+                                <p class="mt-1 text-sm text-muted-foreground">{{ dailyRate === null ? 'Tarif belum diatur' : rupiah(dailyRate) + ' / barang' }}</p>
                             </div>
                         </div>
                         <div class="space-y-2">
@@ -81,6 +84,7 @@ function restoreFocus(event: Event) {
                             </div>
                             <p v-if="!parseCartItemDraft(quantity, '')" class="text-xs text-destructive" role="alert">Jumlah harus berupa bilangan bulat dari 1 sampai 1.000.000.</p>
                         </div>
+                        <div class="space-y-2"><Label for="item-price">Harga per barang (Rp)</Label><Input id="item-price" type="number" min="1" max="1000000000" step="1" v-model="override" :placeholder="dailyRate === null ? 'Masukkan harga' : String(dailyRate)" :disabled="disabled" /><p class="text-xs text-muted-foreground">Kosongkan untuk menggunakan harga barang/default. Perubahan hanya untuk transaksi ini.</p><p v-if="!draft && override !== ''" class="text-xs text-destructive">Periksa harga dan jumlah.</p></div>
                         <div class="space-y-2">
                             <div class="flex items-center justify-between gap-2">
                                 <Label for="cart-item-notes">Catatan <span class="font-normal text-muted-foreground">(opsional)</span></Label>
@@ -95,7 +99,7 @@ function restoreFocus(event: Event) {
                     <div class="flex items-center justify-between gap-3 rounded-lg bg-accent px-3 py-3 text-accent-foreground">
                         <div class="min-w-0">
                             <p class="text-sm font-medium">Subtotal barang</p>
-                            <p class="text-xs">{{ draft ? draft.quantity : '—' }} barang × {{ validDates ? days + ' hari' : 'tanggal belum valid' }}</p>
+                            <p class="text-xs">{{ draft ? draft.quantity : '—' }} barang × harga satuan</p>
                         </div>
                         <strong class="min-w-0 break-words text-right text-lg tabular-nums" aria-live="polite">{{ subtotal === null ? '—' : rupiah(subtotal) }}</strong>
                     </div>

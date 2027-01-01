@@ -11,7 +11,7 @@ final class RentalAuditSnapshot
     public static function capture(Rental $rental): array
     {
         return [
-            ...$rental->only(['ulid', 'customer_snapshot', 'pricing_mode', 'billable_days', 'status', 'subtotal', 'discount', 'discount_reason', 'total_amount', 'payment_method_snapshot', 'notes', 'daily_rate']),
+            ...$rental->only(['ulid', 'customer_snapshot', 'pricing_mode', 'billable_days', 'status', 'subtotal', 'discount', 'discount_reason', 'total_amount', 'payment_method_snapshot', 'notes', 'daily_rate', 'picked_up_by_name', 'returned_by_name']),
             ...$rental->paymentState(),
             'late_fee_snapshot' => $rental->late_fee_snapshot,
             'late_fee_settlement' => $rental->late_fee_settlement,

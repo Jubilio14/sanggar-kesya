@@ -80,9 +80,10 @@ class RentalManagementService
 
     private function edit(Rental $rental, User $actor, array $data): ?PaymentMethod
     {
-        if ($rental->pricing_mode !== 'daily') {
-            throw ValidationException::withMessages(['revision' => 'Transaksi tarif tetap lama tidak dapat dikoreksi melalui tarif harian.']);
+        if (! in_array($rental->pricing_mode, ['daily', 'unit'], true)) {
+            throw ValidationException::withMessages(['revision' => 'Transaksi tarif tetap lama tidak dapat dikoreksi melalui form ini.']);
         }
+        $data['pricing_mode'] = $rental->pricing_mode;
         $data['discount_reason'] ??= null;
         $data['notes'] ??= null;
         $data['discount'] = (int) $data['discount'];

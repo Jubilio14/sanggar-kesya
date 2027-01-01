@@ -11,14 +11,18 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import ProductPicker from '@/components/pos/ProductPicker.vue';
 import CartItems from '@/components/pos/CartItems.vue';
 import CartItemDialog from '@/components/pos/CartItemDialog.vue';
+import InstitutionPicker from '@/components/customers/InstitutionPicker.vue';
 import CustomerPicker from '@/components/pos/CustomerPicker.vue';
 import RentalSuccess from '@/components/pos/RentalSuccess.vue';
 import { useRentalCheckout } from '@/composables/useRentalCheckout';
-import { rupiah, type Customer, type Product, type CartLine, type CartItemDraft } from '@/lib/rentalPos';
+import { rupiah, pickAffiliation, institutionLabel, type Customer, type Product, type CartLine, type CartItemDraft } from '@/lib/rentalPos';
 
 const props = defineProps<{ today: string }>();
 import CashTender from '@/components/pos/CashTender.vue';
-const { cart, customer, pickup, due, discountMode, discountInput, reason, payment, paymentMode, dpInput, quote, cashTendered, cashRequired, notes, methods, policy, configLoading, configError, processing, pending, result, errors, message, locked, validDates, days, rate, subtotal, discount, validDiscount, total, canSubmit, loadConfig, add, edit, remove, submit, reset } = useRentalCheckout(props.today);
+const { cart, customer, affiliation, pickupName, transactionRate, pricesReady, pickup, due, discountMode, discountInput, reason, payment, paymentMode, dpInput, quote, cashTendered, cashRequired, notes, methods, policy, configLoading, configError, processing, pending, result, errors, message, locked, validDates, days, rate, subtotal, discount, validDiscount, total, canSubmit, loadConfig, add, edit, remove, submit, reset } = useRentalCheckout(props.today);
+const rateOpen = ref(false), rateDraft = ref<number | string>('');
+const validRate = computed(() => Number.isSafeInteger(Number(rateDraft.value)) && Number(rateDraft.value) >= 1000 && Number(rateDraft.value) <= 1e9 && Number(rateDraft.value) % 1000 === 0);
+function editRate() { rateDraft.value = rate.value ?? 1000; rateOpen.value = true; }
 const picker = ref<InstanceType<typeof ProductPicker> | null>(null);
 const customerOpen = ref(false);
 const datesOpen = ref(false);
@@ -49,7 +53,7 @@ function saveItem(draft: CartItemDraft) {
         : edit(selectedLineKey.value, draft);
     if (saved) {
         itemOpen.value = false;
-        toast.success(selectedLineKey.value === null ? 'Barang ditambahkan ke keranjang.' : 'Barang diperbarui.');
+        toast.success(selectedLineKey.value === null ? 'Barang ditambahkan ke keranjang.' : 'Barang diperbarui.', { duration: 1800 });
     }
 }
 function restoreItemFocus() {
@@ -59,8 +63,8 @@ function restoreItemFocus() {
 
 const units = computed(() => cart.value.reduce((sum, line) => sum + line.quantity, 0));
 const unavailable = computed(() => cart.value.some(l => l.unavailable));
-const shownTotal = computed(() => unavailable.value || rate.value === null || !validDiscount.value || !validDates.value ? '—' : rupiah(total.value));
-const checkoutReady = computed(() => !locked.value && !!cart.value.length && !unavailable.value && !configLoading.value && !configError.value && rate.value !== null && !!policy.value);
+const shownTotal = computed(() => unavailable.value || !pricesReady.value || !validDiscount.value || !validDates.value ? '—' : rupiah(total.value));
+const checkoutReady = computed(() => !locked.value && !!cart.value.length && !unavailable.value && !configLoading.value && !configError.value && pricesReady.value && !!policy.value);
 const dateFormat = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 const fmtDate = (value: string) => value && Number.isFinite(Date.parse(value)) ? dateFormat.format(new Date(value + 'T00:00:00Z')) : 'Pilih tanggal';
 const dateSummary = computed(() => validDates.value ? (pickup.value === due.value ? fmtDate(pickup.value) : fmtDate(pickup.value) + ' – ' + fmtDate(due.value)) : 'Periksa tanggal sewa');
@@ -68,11 +72,12 @@ const dateSummary = computed(() => validDates.value ? (pickup.value === due.valu
 function chooseCustomer(value: Customer | null) {
     if (locked.value) return;
     customer.value = value;
-    if (value) customerOpen.value = false;
+    pickupName.value = value?.name ?? '';
+    affiliation.value = pickAffiliation(value);
 }
 function startPayment() {
     if (!checkoutReady.value) return;
-    if (!customer.value) { customerOpen.value = true; return; }
+    if (!customer.value || !pickupName.value.trim()) { customerOpen.value = true; return; }
     if (!validDates.value) { datesOpen.value = true; return; }
     paymentOpen.value = true;
 }
@@ -105,14 +110,14 @@ watch(result, value => {
                     <h1 class="text-xl font-semibold tracking-tight sm:text-2xl">Sewa baru</h1>
                     <p class="mt-1 text-sm text-muted-foreground">Pilih jenis barang</p>
                 </div>
-                <div v-if="rate !== null && !configError" class="shrink-0 rounded-lg bg-accent px-3 py-2 text-right text-accent-foreground">
-                    <p class="text-sm font-semibold tabular-nums sm:text-base">{{ rupiah(rate) }}</p>
-                    <p class="text-[11px]">Tarif default / hari</p>
-                </div>
+                <button v-if="policy && !configError" type="button" :disabled="locked || configLoading" class="shrink-0 rounded-lg bg-accent px-3 py-2 text-right text-accent-foreground hover:ring-2 hover:ring-primary" @click="editRate">
+                    <p class="text-sm font-semibold tabular-nums sm:text-base">{{ rate === null ? 'Atur harga' : rupiah(rate) }}</p>
+                    <p class="text-[11px]">{{ transactionRate === null ? 'Ubah tarif default' : 'Tarif transaksi ini' }} / barang</p>
+                </button>
             </div>
-            <div v-if="configLoading || configError || rate === null" class="pos-config-notice">
+            <div v-if="configLoading || configError" class="pos-config-notice">
                 <span v-if="configLoading" role="status">Memuat tarif penyewaan…</span>
-                <span v-else role="alert">{{ configError || 'Tarif harian belum diatur oleh superadmin.' }}</span>
+                <span v-else role="alert">{{ configError || 'Tarif belum diatur.' }}</span>
                 <Button v-if="!configLoading" type="button" variant="outline" size="sm" :disabled="locked" @click="loadConfig"><RefreshCw class="size-4" /> Muat ulang</Button>
             </div>
             <ProductPicker ref="picker" terminal :default-rate="rate" :disabled="locked || configLoading" @add="openAddItem" />
@@ -135,7 +140,7 @@ watch(result, value => {
                     <span class="min-w-0 flex-1 text-left">
                         <span class="block text-xs text-muted-foreground">Pelanggan <span class="text-destructive">*</span></span>
                         <span class="block truncate text-sm font-semibold">{{ customer?.name || 'Pilih pelanggan' }}</span>
-                        <span v-if="customer" class="block truncate text-xs text-muted-foreground">{{ customer.phone }}</span>
+                        <span v-if="customer" class="block truncate text-xs text-muted-foreground">{{ customer.phone }}</span><span v-if="institutionLabel(affiliation)" class="block text-xs text-muted-foreground">{{ institutionLabel(affiliation) }}</span><span v-if="pickupName" class="block text-xs text-muted-foreground">Pengambil: {{ pickupName }}</span>
                     </span>
                     <ChevronRight class="size-4 shrink-0 text-muted-foreground" />
                 </button>
@@ -159,7 +164,7 @@ watch(result, value => {
             </ScrollRegion>
             <div class="pos-order-footer">
                 <div class="space-y-1.5 text-sm">
-                    <div class="flex justify-between gap-2 text-muted-foreground"><span>Subtotal</span><span class="tabular-nums">{{ unavailable || rate === null || !validDates ? '—' : rupiah(subtotal) }}</span></div>
+                    <div class="flex justify-between gap-2 text-muted-foreground"><span>Subtotal</span><span class="tabular-nums">{{ unavailable || !pricesReady || !validDates ? '—' : rupiah(subtotal) }}</span></div>
                     <div v-if="discountMode !== 'normal'" class="flex justify-between gap-2 text-muted-foreground"><span>Diskon</span><span>{{ validDiscount ? rupiah(discount) : '—' }}</span></div>
                     <div class="flex items-baseline justify-between gap-2 pt-1">
                         <span class="font-semibold">Total</span><strong class="break-all text-right text-2xl font-semibold tracking-tight tabular-nums">{{ shownTotal }}</strong>
@@ -171,7 +176,7 @@ watch(result, value => {
                 <Button v-else type="button" class="h-14 w-full justify-between px-4 text-base" :disabled="!checkoutReady" @click="startPayment">
                     <span class="flex items-center gap-2"><CreditCard class="size-5" /> {{ processing ? 'Menyimpan…' : 'Lanjut bayar' }}</span><ArrowRight class="size-5" />
                 </Button>
-                <p v-if="!locked && (rate === null || configError) && !configLoading" class="text-center text-xs text-destructive">Harga belum tersedia. Minta superadmin mengatur harga default di Master Barang.</p>
+                <p v-if="!locked && (!pricesReady || configError) && !configLoading" class="text-center text-xs text-destructive">Atur harga default transaksi atau harga setiap barang.</p>
                 <p v-else-if="unavailable" class="text-center text-xs text-destructive">Hapus barang nonaktif sebelum melanjutkan.</p>
                 <p v-else-if="!customer && cart.length && checkoutReady" class="text-center text-xs text-muted-foreground">Pilih pelanggan sebelum pembayaran.</p>
             </div>
@@ -179,13 +184,15 @@ watch(result, value => {
 
         <CartItemDialog v-model:open="itemOpen" :item="selectedItem" :days="days" :rate="rate" :valid-dates="validDates" :disabled="locked || configLoading" @confirm="saveItem" @restore-focus="restoreItemFocus" />
 
+        <Dialog v-model:open="rateOpen"><DialogContent><DialogHeader><DialogTitle>Atur harga default transaksi</DialogTitle><DialogDescription>Hanya berlaku untuk sewa ini. Harga khusus barang tetap dipakai kecuali diubah di keranjang.</DialogDescription></DialogHeader><div class="space-y-2"><Label for="transaction-rate" required>Harga per barang (Rp)</Label><Input id="transaction-rate" type="number" min="1000" max="1000000000" step="1000" v-model="rateDraft" /></div><DialogFooter><Button variant="outline" @click="transactionRate = null; rateOpen = false">Gunakan harga master</Button><Button :disabled="!validRate || locked" @click="transactionRate = Number(rateDraft); rateOpen = false">Gunakan harga</Button></DialogFooter></DialogContent></Dialog>
         <Dialog v-model:open="customerOpen">
             <DialogContent class="flex flex-col overflow-hidden sm:max-w-lg">
                 <DialogHeader class="shrink-0"><DialogTitle>Pilih pelanggan</DialogTitle><DialogDescription>Cari pelanggan terdaftar atau tambahkan pelanggan baru.</DialogDescription></DialogHeader>
 <ScrollRegion label="Isi dialog kasir" viewport-class="min-h-0"><div class="space-y-4 p-0.5">
                 <CustomerPicker :selected="customer" :disabled="locked" @select="chooseCustomer" />
+                <template v-if="customer"><InstitutionPicker v-model="affiliation" :disabled="locked" /><div class="space-y-2"><Label required for="pickup-name">Nama penyewa / pengambil</Label><Input id="pickup-name" v-model="pickupName" maxlength="160" :disabled="locked" placeholder="Nama orang yang mengambil barang" /></div></template>
                 </div></ScrollRegion>
-<DialogFooter class="shrink-0"><Button variant="outline" type="button" @click="customerOpen = false">Tutup</Button></DialogFooter>
+<DialogFooter class="shrink-0"><Button type="button" :disabled="!customer || !pickupName.trim()" @click="customerOpen = false">Gunakan pelanggan</Button></DialogFooter>
             </DialogContent>
         </Dialog>
 
@@ -199,7 +206,7 @@ watch(result, value => {
                         <div class="min-w-0 space-y-2"><Label required for="due">Tanggal kembali</Label><Input id="due" v-model="due" type="date" :min="pickup" required /></div>
                     </div>
                     <p v-if="!validDates" class="text-sm text-destructive">Tanggal kembali tidak boleh mendahului tanggal ambil dan durasi maksimal 366 hari.</p>
-                    <p v-else class="rounded-md bg-accent p-3 text-sm text-accent-foreground">Durasi {{ days }} hari · Tarif per unit per hari (minimal 1 hari).</p>
+                    <p v-else class="rounded-md bg-accent p-3 text-sm text-accent-foreground">Durasi {{ days }} hari · Durasi hanya informasi jadwal, tidak menambah harga.</p>
                     <div class="space-y-2"><Label for="notes">Catatan transaksi</Label><textarea id="notes" v-model="notes" maxlength="1000" rows="3" placeholder="Catatan tambahan…" class="w-full rounded-md border bg-background p-3 text-sm" /></div>
                 </fieldset>
                 <div v-if="policy?.late_fee_enabled" class="rounded-md bg-muted p-3 text-sm">

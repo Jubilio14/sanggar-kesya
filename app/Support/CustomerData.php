@@ -32,6 +32,10 @@ class CustomerData
         return [
             'name' => ['required', 'string', 'max:160'],
             'phone' => ['required', 'string', 'regex:/\A\+?[0-9]{7,15}\z/'],
+            'institution_ulid' => ['nullable', 'ulid'],
+            'institution_group_ulid' => ['nullable', 'ulid'],
+            'institution_id' => ['missing'],
+            'institution_group_id' => ['missing'],
             'address' => ['nullable', 'string', 'max:500'],
             'notes' => ['nullable', 'string', 'max:1000'],
             'is_active' => ['prohibited'],

@@ -3,6 +3,7 @@
 namespace App\Http\Responses;
 
 use App\Support\SessionLifecycle;
+use App\Services\SessionActivityService;
 use Inertia\Inertia;
 use Laravel\Fortify\Contracts\LoginResponse;
 
@@ -11,6 +12,7 @@ class WorkspaceLoginResponse implements LoginResponse
     public function toResponse($request)
     {
         SessionLifecycle::start($request->session(), $request->user());
+        app(SessionActivityService::class)->record($request->user(), 'login');
         Inertia::clearHistory();
 
         if ($request->wantsJson()) {

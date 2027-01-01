@@ -31,7 +31,7 @@ function paymentMethodFixture(bool $lateFee = false): array
     \App\Models\RentalSetting::query()->update(['daily_rate' => 50000]); // Test fixture only.
     $customer = app(CustomerService::class)->save($owner, ['name' => 'Pelanggan pembayaran', 'phone' => '081234567890']);
     $product = app(CatalogService::class)->saveProduct($owner, ['name' => 'Kebaya pembayaran', 'is_active' => true]);
-    $payload = ['request_id' => (string) Str::uuid(), 'customer_ulid' => $customer->ulid, 'pickup_date' => '2026-12-16', 'due_date' => '2026-12-18', 'items' => [['product_ulid' => $product->ulid, 'quantity' => 1]], 'payment_method' => $method->code];
+    $payload = ['request_id' => (string) Str::uuid(), 'customer_ulid' => $customer->ulid, 'pickup_date' => '2026-12-16', 'due_date' => '2026-12-18', 'items' => [['product_ulid' => $product->ulid, 'quantity' => 2]], 'payment_method' => $method->code];
     return compact('owner', 'cashier', 'method', 'customer', 'product', 'payload');
 }
 
@@ -86,7 +86,7 @@ test('inactive methods cannot fund adjustments but cancelling needs no payment m
     app(PaymentMethodService::class)->setStatus($f['owner'], $method, ['is_active' => false, 'reason' => 'Tutup', 'revision' => paymentMethodRevision($method)]);
     $manager = app(RentalManagementService::class);
     $base = ['revision' => $rental->histories()->max('id'), 'reason' => 'Koreksi', 'stock_confirmed' => true, 'payment_method' => $method->code];
-    $edit = [...$base, 'pickup_date' => '2026-12-16', 'due_date' => '2026-12-19', 'items' => $f['payload']['items'], 'discount' => 0, 'expected_total' => 150000, 'payment_confirmed' => true];
+    $edit = [...$base, 'pickup_date' => '2026-12-16', 'due_date' => '2026-12-19', 'items' => [[...$f['payload']['items'][0], 'quantity' => 3]], 'discount' => 0, 'expected_total' => 150000, 'payment_confirmed' => true];
     expect(fn () => $manager->update($f['owner'], $rental, $edit))->toThrow(ValidationException::class);
     $cancel = [...$base, 'no_refund_confirmed' => true];
     expect(fn () => $manager->cancel($f['owner'], $rental, $cancel))->toThrow(ValidationException::class);
@@ -102,7 +102,7 @@ test('late fee settlement rejects inactive methods and uses a newly configured a
     $service = app(PaymentMethodService::class);
     $service->setStatus($f['owner'], $method, ['is_active' => false, 'reason' => 'Tutup', 'revision' => paymentMethodRevision($method)]);
     $new = $service->save($f['owner'], ['name' => 'Bank baru', 'sort_order' => 1, 'reason' => 'Ganti']);
-    $payload = ['revision' => $rental->histories()->max('id'), 'items' => $f['payload']['items'], 'stock_confirmed' => true, 'expected_late_fee' => 20000, 'late_fee_action' => 'pay', 'payment_method' => $method->code, 'payment_confirmed' => true];
+    $payload = ['revision' => $rental->histories()->max('id'), 'items' => $f['payload']['items'], 'stock_confirmed' => true, 'returned_by_name' => 'Pengembali', 'expected_late_fee' => 20000, 'late_fee_action' => 'pay', 'payment_method' => $method->code, 'payment_confirmed' => true];
     $returns = app(RentalReturnService::class);
     expect(fn () => $returns->complete($f['cashier'], $rental, $payload))->toThrow(ValidationException::class);
     $returns->complete($f['cashier'], $rental, [...$payload, 'payment_method' => $new->code]);

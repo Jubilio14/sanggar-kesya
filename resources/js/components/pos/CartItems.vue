@@ -2,12 +2,12 @@
 import { Pencil, ShoppingBag, Trash2 } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import ProductThumbnail from '@/components/pos/ProductThumbnail.vue';
-import { cartItemSubtotal, effectiveDailyRate, rupiah, type CartLine } from '@/lib/rentalPos';
+import { cartItemSubtotal, effectiveLineRate, rupiah, type CartLine } from '@/lib/rentalPos';
 const props = defineProps<{ cart: CartLine[]; days: number; rate: number | null; validDates: boolean; disabled: boolean }>();
 const emit = defineEmits<{ edit: [line: CartLine, trigger: HTMLElement]; remove: [key: string] }>();
 function lineTotal(line: CartLine) {
     if (line.unavailable || !props.validDates) return '—';
-    const amount = cartItemSubtotal(line.quantity, effectiveDailyRate(line, props.rate), props.days);
+    const amount = cartItemSubtotal(line.quantity, effectiveLineRate(line, props.rate));
     return amount === null ? '—' : rupiah(amount);
 }
 </script>
@@ -27,7 +27,7 @@ function lineTotal(line: CartLine) {
                         <span class="min-w-0 break-words font-semibold">{{ line.name }}</span>
                         <span class="rounded-md bg-accent px-1.5 py-0.5 text-xs font-semibold tabular-nums text-accent-foreground">×{{ line.quantity }}</span>
                     </span>
-                    <span class="mt-1 block text-xs text-muted-foreground">{{ effectiveDailyRate(line, rate) !== null ? rupiah(effectiveDailyRate(line, rate)!) + '/hari' : 'Tarif belum diatur' }} · {{ validDates ? days + ' hari' : 'Tanggal belum valid' }}</span>
+                    <span class="mt-1 block text-xs text-muted-foreground">{{ effectiveLineRate(line, rate) !== null ? rupiah(effectiveLineRate(line, rate)!) + '/barang' : 'Tarif belum diatur' }}<span v-if="line.unit_price_override != null"> · Harga transaksi</span></span>
                     <span v-if="line.notes" class="mt-1 block line-clamp-2 break-words text-xs text-muted-foreground">{{ line.notes }}</span>
                     <span v-if="line.unavailable" class="mt-1 block text-xs text-destructive">Barang tidak tersedia. Hapus dari keranjang.</span>
                 </span>

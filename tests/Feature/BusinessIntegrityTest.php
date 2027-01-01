@@ -24,7 +24,7 @@ function integrityFixture(int $stock = 5): array
     $product->forceFill(['total_quantity' => $stock])->save(); // Legacy stock only.
     $payload = ['request_id' => (string) Str::uuid(), 'customer_ulid' => $customer->ulid,
         'pickup_date' => '2026-12-16', 'due_date' => '2026-12-18',
-        'items' => [['product_ulid' => $product->ulid, 'quantity' => 1]], 'payment_method' => 'cash'];
+        'items' => [['product_ulid' => $product->ulid, 'quantity' => 2]], 'payment_method' => 'cash'];
     $rental = app(RentalService::class)->create($cashier, $payload);
     return compact('owner', 'cashier', 'customer', 'product', 'payload', 'rental');
 }
@@ -41,7 +41,7 @@ function assertIntegritySqlRejected(callable $operation, int $driverCode): void
 
 test('all business history and ledger tables have immutable update and delete triggers', function () {
     $tables = ['user_histories', 'category_histories', 'product_histories', 'customer_histories', 'rental_histories',
-        'payment_method_histories', 'rental_setting_histories', 'receipt_template_histories', 'rental_payments'];
+        'payment_method_histories', 'rental_setting_histories', 'receipt_template_histories', 'rental_payments', 'institution_histories', 'session_activity_logs'];
     $triggers = DB::table('information_schema.TRIGGERS')->where('TRIGGER_SCHEMA', DB::getDatabaseName())
         ->whereIn('EVENT_OBJECT_TABLE', $tables)->where('ACTION_TIMING', 'BEFORE')->get();
     foreach ($tables as $table) {

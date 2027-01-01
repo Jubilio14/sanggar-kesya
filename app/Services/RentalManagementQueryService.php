@@ -20,7 +20,11 @@ class RentalManagementQueryService
             $query->where(fn ($q) => $q->whereRaw("ulid LIKE ? ESCAPE '!'", [$pattern])
                 ->when(Rental::idFromReceiptNumber($search), fn ($q, $id) => $q->orWhere('id', $id))
                 ->orWhereRaw("LOWER(JSON_UNQUOTE(JSON_EXTRACT(customer_snapshot, '$.name'))) LIKE LOWER(?) ESCAPE '!'", [$pattern])
-                ->orWhereRaw("JSON_UNQUOTE(JSON_EXTRACT(customer_snapshot, '$.phone')) LIKE ? ESCAPE '!'", [$pattern]));
+                ->orWhereRaw("JSON_UNQUOTE(JSON_EXTRACT(customer_snapshot, '$.phone')) LIKE ? ESCAPE '!'", [$pattern])
+                ->orWhereRaw("JSON_UNQUOTE(JSON_EXTRACT(customer_snapshot, '$.institution_name')) LIKE ? ESCAPE '!'", [$pattern])
+                ->orWhereRaw("JSON_UNQUOTE(JSON_EXTRACT(customer_snapshot, '$.institution_group_name')) LIKE ? ESCAPE '!'", [$pattern])
+                ->orWhereRaw("picked_up_by_name LIKE ? ESCAPE '!'", [$pattern])
+                ->orWhereRaw("returned_by_name LIKE ? ESCAPE '!'", [$pattern]));
         }
         return $query->latest('id')->paginate(PageSize::resolve())->withQueryString()->through(fn (Rental $rental) => $this->summary($rental));
     }
@@ -53,6 +57,6 @@ class RentalManagementQueryService
 
     private function summary(Rental $rental): array
     {
-        return ['receipt_number' => $rental->receiptNumber(), ...$rental->paymentState(), ...$rental->only(['ulid', 'customer_snapshot', 'status', 'total_amount']), 'pickup_date' => $rental->pickup_date->toDateString(), 'due_date' => $rental->due_date->toDateString(), 'returned_at' => $rental->returned_at?->toIso8601String(), 'created_at' => $rental->created_at?->toIso8601String()];
+        return ['receipt_number' => $rental->receiptNumber(), ...$rental->paymentState(), ...$rental->only(['ulid', 'customer_snapshot', 'status', 'total_amount', 'picked_up_by_name', 'returned_by_name']), 'pickup_date' => $rental->pickup_date->toDateString(), 'due_date' => $rental->due_date->toDateString(), 'returned_at' => $rental->returned_at?->toIso8601String(), 'created_at' => $rental->created_at?->toIso8601String()];
     }
 }

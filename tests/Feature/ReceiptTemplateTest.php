@@ -23,7 +23,7 @@ function receiptFixture(): array
     \App\Models\RentalSetting::query()->update(['daily_rate' => 50000]); // Test fixture only.
     $customer = app(CustomerService::class)->save($owner, ['name' => 'Pelanggan Nota', 'phone' => '081234567890']);
     $product = app(CatalogService::class)->saveProduct($owner, ['name' => 'Kebaya Nota', 'is_active' => true]);
-    $rental = app(RentalService::class)->create($cashier, ['request_id' => (string) Str::uuid(), 'customer_ulid' => $customer->ulid, 'pickup_date' => '2026-12-16', 'due_date' => '2026-12-18', 'items' => [['product_ulid' => $product->ulid, 'quantity' => 2]], 'payment_method' => 'cash']);
+    $rental = app(RentalService::class)->create($cashier, ['request_id' => (string) Str::uuid(), 'customer_ulid' => $customer->ulid, 'pickup_date' => '2026-12-16', 'due_date' => '2026-12-18', 'items' => [['product_ulid' => $product->ulid, 'quantity' => 4]], 'payment_method' => 'cash']);
     return compact('owner', 'cashier', 'customer', 'product', 'rental');
 }
 
@@ -94,7 +94,7 @@ test('visual receipts show actual correction refunds and mark cancelled transact
     $service = app(\App\Services\RentalManagementService::class);
     $service->update($f['owner'], $rental, [
         'revision' => $rental->histories()->max('id'), 'pickup_date' => '2026-12-16', 'due_date' => '2026-12-18',
-        'items' => [['product_ulid' => $f['product']->ulid, 'quantity' => 1]], 'discount' => 0,
+        'items' => [['product_ulid' => $f['product']->ulid, 'quantity' => 2]], 'discount' => 0,
         'stock_confirmed' => true, 'expected_total' => 100000, 'payment_confirmed' => true, 'payment_method' => 'cash',
     ]);
     $this->actingAs($f['cashier'])->get(route('pos.rentals.receipt', $rental))->assertOk()->assertSee('Refund')->assertSee('-Rp100.000')->assertSee('Total diterima')->assertSee('Rp100.000')->assertDontSee('Denda dibayar');

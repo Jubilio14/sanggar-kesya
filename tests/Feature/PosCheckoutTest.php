@@ -19,7 +19,7 @@ function checkoutFixture(): array
         'request_id' => (string) Str::uuid(), 'customer_ulid' => $customer->ulid,
         'pickup_date' => '2026-12-16', 'due_date' => '2026-12-18',
         'items' => [['product_ulid' => $product->ulid, 'quantity' => 2]],
-        'payment_method' => 'cash', 'expected_subtotal' => 200000, 'expected_policy_revision' => 1,
+        'payment_method' => 'cash', 'expected_subtotal' => 100000, 'expected_policy_revision' => 1,
     ];
     return compact('owner', 'cashier', 'customer', 'product', 'payload');
 }
@@ -35,10 +35,10 @@ test('active cashier and superadmin can open checkout while guests and inactive 
 
 test('checkout rejects a stale subtotal without creating rental or allocating stock', function () {
     $f = checkoutFixture();
-    $this->actingAs($f['cashier'])->postJson(route('pos.rentals.store'), [...$f['payload'], 'expected_subtotal' => 100000])
+    $this->actingAs($f['cashier'])->postJson(route('pos.rentals.store'), [...$f['payload'], 'expected_subtotal' => 200000])
         ->assertUnprocessable()->assertJsonValidationErrors('expected_subtotal');
     expect(Rental::count())->toBe(0)->and($f['product']->refresh()->rented_quantity)->toBe(0);
-    $this->postJson(route('pos.rentals.store'), $f['payload'])->assertCreated()->assertJsonPath('data.total_amount', 200000);
+    $this->postJson(route('pos.rentals.store'), $f['payload'])->assertCreated()->assertJsonPath('data.total_amount', 100000);
 });
 
 test('checkout rejects stale late fee policy and accepts the newly reviewed revision', function () {
@@ -60,7 +60,7 @@ test('checkout retry retains the original transaction and snapshot after a polic
 
 test('cashier checkout supports free sponsor rental with complete audit record and no stock mutation', function () {
     $f = checkoutFixture();
-    $this->actingAs($f['cashier'])->postJson(route('pos.rentals.store'), [...$f['payload'], 'discount' => 200000, 'discount_reason' => 'Sponsor acara', 'payment_method' => null])
+    $this->actingAs($f['cashier'])->postJson(route('pos.rentals.store'), [...$f['payload'], 'discount' => 100000, 'discount_reason' => 'Sponsor acara', 'payment_method' => null])
         ->assertCreated()->assertJsonPath('data.total_amount', 0)->assertJsonPath('data.payment_method_snapshot', null);
     $rental = Rental::sole();
     expect($rental->histories()->sole()->after['discount_reason'])->toBe('Sponsor acara')->and($f['product']->refresh()->rented_quantity)->toBe(0);

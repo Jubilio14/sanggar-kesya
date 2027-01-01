@@ -3,6 +3,8 @@ export type RentalSummary = PaymentState & {
     ulid: string;
     receipt_number: string;
     customer_snapshot: Customer;
+    picked_up_by_name?: string | null;
+    returned_by_name?: string | null;
     status: string;
     total_amount: number;
     pickup_date: string;

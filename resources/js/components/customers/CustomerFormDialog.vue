@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useForm } from '@inertiajs/vue3';
-import { watch } from 'vue';
+import { watch, ref } from 'vue';
 import { toast } from 'vue-sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -9,13 +9,17 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import InputError from '@/components/InputError.vue';
 import { store, update } from '@/routes/admin/customers';
 
-type Customer = { ulid: string; name: string; phone: string; address: string | null; notes: string | null; is_active: boolean };
+import InstitutionPicker from './InstitutionPicker.vue';
+import { affiliationPayload, pickAffiliation, type Affiliation } from '@/lib/rentalPos';
+type Customer = Affiliation & { ulid: string; name: string; phone: string; address: string | null; notes: string | null; is_active: boolean };
 const props = defineProps<{ open: boolean; customer?: Customer | null }>();
 const emit = defineEmits<{ 'update:open': [value: boolean] }>();
-const form = useForm({ name: '', phone: '', address: '', notes: '' });
+const affiliation = ref<Affiliation>({});
+const form = useForm({ name: '', phone: '', address: '', notes: '', institution_ulid: null as string | null, institution_group_ulid: null as string | null });
 watch(() => props.open, (open) => {
     if (!open) return;
     form.reset();
+    affiliation.value = pickAffiliation(props.customer);
     form.clearErrors();
     if (props.customer) {
         form.name = props.customer.name;
@@ -34,6 +38,7 @@ function submit() {
         onSuccess: () => emit('update:open', false),
         onError: () => toast.error('Data belum dapat disimpan. Periksa pesan validasi.'),
     };
+    Object.assign(form, affiliationPayload(affiliation.value));
     if (props.customer) form.patch(update({ customer: props.customer.ulid }).url, options);
     else form.post(store().url, options);
 }
@@ -46,7 +51,7 @@ function submit() {
                 <DialogTitle>{{ customer ? 'Edit pelanggan' : 'Tambah pelanggan' }}</DialogTitle>
                 <DialogDescription>Nama dan nomor HP wajib diisi. Alamat dan catatan opsional.</DialogDescription>
             </DialogHeader>
-            <form class="space-y-4" @submit.prevent="submit">
+            <form class="space-y-4" @submit.prevent="submit"><InstitutionPicker v-model="affiliation" :disabled="form.processing" /><InputError :message="form.errors.institution_ulid || form.errors.institution_group_ulid" />
                 <div class="grid gap-2">
                     <Label for="customer-name" required>Nama pelanggan</Label>
                     <Input id="customer-name" v-model="form.name" required maxlength="160" autocomplete="off" />

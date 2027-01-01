@@ -23,7 +23,7 @@ function revenueFixture(bool $fee = false, string $name = 'Customer laporan'): a
     \App\Models\RentalSetting::query()->update(['daily_rate' => 50000]); // Test fixture only.
     $customer = app(CustomerService::class)->save($owner, ['name' => $name, 'phone' => '081234567890']);
     $product = app(CatalogService::class)->saveProduct($owner, ['name' => 'Kebaya laporan', 'is_active' => true]);
-    $items = [['product_ulid' => $product->ulid, 'quantity' => 1]];
+    $items = [['product_ulid' => $product->ulid, 'quantity' => 2]];
     $payload = ['request_id' => (string) Str::uuid(), 'customer_ulid' => $customer->ulid, 'pickup_date' => '2026-12-16', 'due_date' => '2026-12-18', 'items' => $items, 'payment_method' => 'cash'];
     $rental = app(RentalService::class)->create($cashier, $payload);
     return compact('owner', 'cashier', 'rental', 'items', 'payload');
@@ -112,10 +112,10 @@ test('initial additional refund and late fee are reconciled without counting lat
     $this->travelTo(Carbon::parse('2026-12-16 03:00:00', 'UTC'));
     $f = revenueFixture(true); $rental = $f['rental']; $manager = app(RentalManagementService::class);
     $base = ['reason' => 'Koreksi', 'stock_confirmed' => true, 'pickup_date' => '2026-12-16', 'items' => $f['items'], 'discount' => 0, 'payment_confirmed' => true, 'payment_method' => 'transfer'];
-    $manager->update($f['owner'], $rental, [...$base, 'revision' => $rental->histories()->max('id'), 'due_date' => '2026-12-19', 'expected_total' => 150000]);
+    $manager->update($f['owner'], $rental, [...$base, 'revision' => $rental->histories()->max('id'), 'due_date' => '2026-12-19', 'items' => [[...$f['items'][0], 'quantity' => 3]], 'expected_total' => 150000]);
     $manager->update($f['owner'], $rental, [...$base, 'revision' => $rental->histories()->max('id'), 'due_date' => '2026-12-18', 'expected_total' => 100000]);
     $this->travelTo(Carbon::parse('2026-12-20 03:00:00', 'UTC'));
-    app(RentalReturnService::class)->complete($f['cashier'], $rental, ['revision' => $rental->histories()->max('id'), 'items' => $f['items'], 'stock_confirmed' => true, 'expected_late_fee' => 20000, 'late_fee_action' => 'pay', 'payment_method' => 'qris', 'payment_confirmed' => true]);
+    app(RentalReturnService::class)->complete($f['cashier'], $rental, ['revision' => $rental->histories()->max('id'), 'items' => $f['items'], 'stock_confirmed' => true, 'returned_by_name' => 'Pengembali', 'expected_late_fee' => 20000, 'late_fee_action' => 'pay', 'payment_method' => 'qris', 'payment_confirmed' => true]);
     $this->actingAs($f['owner'])->get(route('admin.revenue-report.index', ['from' => '2026-12-01', 'to' => '2026-12-31']))->assertOk()->assertInertia(fn (Assert $p) => $p->where('summary.initial', 100000)->where('summary.additional', 50000)->where('summary.late_fee', 20000)->where('summary.received', 170000)->where('summary.refunded', 50000)->where('summary.net', 120000)->where('summary.movements', 4)->where('summary.rentals', 1)->has('breakdown', 3));
 });
 

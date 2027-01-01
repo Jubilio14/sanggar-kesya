@@ -43,6 +43,6 @@ watch(() => props.mode, value => {
     </Dialog>
     <RentalReturnDialog v-if="canReturn && detail.late_fee_quote" :open="screen === 'return'" :rental="r" :quote="detail.late_fee_quote" :payment-methods="detail.payment_methods" :can-waive="superadmin" :show-detail-link="!standalone" @details="showDetail" @update:open="v => actionState('return', v)" />
     <RentalSettlementDialog v-if="r.status === 'active' && r.balance_due > 0" :open="screen === 'settle'" :rental="r" :payment-methods="detail.payment_methods" @update:open="v => actionState('settle', v)" />
-    <RentalEditDialog v-if="editable && r.pricing_mode === 'daily'" :open="screen === 'edit'" :rental="r" :current-daily-rate="detail.current_daily_rate" :payment-methods="detail.payment_methods" @update:open="v => actionState('edit', v)" />
+    <RentalEditDialog v-if="editable && r.pricing_mode !== 'fixed'" :open="screen === 'edit'" :rental="r" :current-daily-rate="detail.current_daily_rate" :payment-methods="detail.payment_methods" @update:open="v => actionState('edit', v)" />
     <RentalCancelDialog v-if="editable" :open="screen === 'cancel'" :rental="r" @update:open="v => actionState('cancel', v)" />
 </template>

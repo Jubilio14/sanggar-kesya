@@ -16,7 +16,8 @@ import { dashboard } from '@/routes/admin';
 import { index, status } from '@/routes/admin/customers';
 
 defineOptions({ layout: { breadcrumbs: [{ title: 'Admin Panel', href: dashboard() }, { title: 'Pelanggan', href: index() }] } });
-type Customer = { ulid: string; name: string; phone: string; address: string | null; notes: string | null; is_active: boolean };
+import { institutionLabel, type Affiliation } from '@/lib/rentalPos';
+type Customer = Affiliation & { ulid: string; name: string; phone: string; address: string | null; notes: string | null; is_active: boolean };
 const props = defineProps<{ customer: Customer; rentals: Pagination<RentalSummary>; histories: Pagination<HistoryEntry> }>();
 const editOpen = ref(false);
 const statusOpen = ref(false);
@@ -76,7 +77,7 @@ function submitStatus() {
             <dl class="grid gap-5 px-4 py-5 sm:px-5 @min-[38rem]:grid-cols-[minmax(0,0.8fr)_minmax(0,1fr)] @min-[54rem]:grid-cols-[minmax(0,0.75fr)_minmax(0,1fr)_minmax(0,1.25fr)]">
                 <div class="min-w-0">
                     <dt class="text-xs font-medium text-muted-foreground">Nomor HP</dt>
-                    <dd class="mt-1.5 font-medium tabular-nums [overflow-wrap:anywhere]">{{ customer.phone }}</dd>
+                    <dd class="mt-1.5 font-medium tabular-nums [overflow-wrap:anywhere]">{{ customer.phone }}</dd><dt class="mt-3 text-sm text-muted-foreground">Instansi / unit</dt><dd class="mt-1.5 font-medium">{{ institutionLabel(customer) || 'Perorangan' }}</dd>
                 </div>
                 <div class="min-w-0">
                     <dt class="text-xs font-medium text-muted-foreground">Alamat</dt>

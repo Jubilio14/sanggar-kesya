@@ -21,7 +21,7 @@ final class BusinessIntegrityQueryService
 
         return [
             'rental_line_pricing' => DB::table('rental_items as i')->join('rentals as r', 'r.id', '=', 'i.rental_id')
-                ->whereRaw("i.line_total <> i.quantity * i.unit_price * CASE WHEN r.pricing_mode = 'daily' THEN r.billable_days ELSE 1 END OR (r.daily_rate IS NOT NULL AND i.unit_price <> r.daily_rate)")->count(),
+                ->whereRaw("i.line_total <> i.quantity * i.unit_price * CASE WHEN r.pricing_mode = 'daily' THEN r.billable_days ELSE 1 END")->count(),
             'rental_item_totals' => DB::table('rentals as r')->leftJoinSub($items, 'i', 'i.rental_id', '=', 'r.id')
                 ->where(fn ($q) => $q->whereNull('i.rental_id')->orWhereColumn('r.subtotal', '<>', 'i.subtotal'))->count(),
             'payment_balances' => DB::table('rentals as r')->leftJoinSub($payments, 'p', 'p.rental_id', '=', 'r.id')

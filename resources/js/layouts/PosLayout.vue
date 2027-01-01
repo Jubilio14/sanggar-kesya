@@ -66,7 +66,7 @@ const nav = computed(() => [
             </div>
         </header>
         <div :class="terminal ? 'pos-terminal-body' : 'mx-auto w-full flex-1 p-4 sm:p-6 xl:p-8'"><slot /></div>
-        <Toaster />
+        <Toaster position="top-center" :visible-toasts="1" :mobile-offset="16" close-button />
         <PwaInstallDialog />
     </div>
 </template>

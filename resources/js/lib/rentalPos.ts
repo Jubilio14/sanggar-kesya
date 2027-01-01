@@ -1,27 +1,37 @@
 export type Product = { ulid: string; name: string; daily_rate_override: number | null; image_url: string | null };
 export const effectiveDailyRate = (product: Pick<Product, 'daily_rate_override'>, defaultRate: number | null) => product.daily_rate_override ?? defaultRate;
-export type Customer = { ulid: string; name: string; phone: string };
+export type Affiliation = { institution_ulid?: string | null; institution_name?: string | null; institution_group_ulid?: string | null; institution_group_name?: string | null };
+export type InstitutionGroup = { ulid: string; name: string; is_active: boolean };
+export type Institution = InstitutionGroup & { groups: InstitutionGroup[] };
+export const institutionLabel = (a: Affiliation | null | undefined) => [a?.institution_name, a?.institution_group_name].filter(Boolean).join(' · ');
+export const affiliationPayload = (a: Affiliation) => ({ institution_ulid: a.institution_ulid ?? null, institution_group_ulid: a.institution_group_ulid ?? null });
+export const pickAffiliation = (a: Affiliation | null | undefined): Affiliation => ({ ...affiliationPayload(a ?? {}), institution_name: a?.institution_name ?? null, institution_group_name: a?.institution_group_name ?? null });
+export type Customer = Affiliation & { ulid: string; name: string; phone: string };
 export type PaymentMethod = { code: string; name: string };
 export type LateFeePolicy = { late_fee_enabled: boolean; late_fee_mode: 'transaction' | 'item'; late_fee_rate: number; revision: number };
 export type RentalPolicy = LateFeePolicy & { daily_rate: number | null };
-export type CartLine = Product & { key: string; quantity: number; notes: string; unavailable?: boolean };
+export type CartLine = Product & { key: string; quantity: number; notes: string; unavailable?: boolean; unit_price_override?: number | null };
 export const MAX_CART_QUANTITY = 1000000;
 export const MAX_CART_LINES = 100;
 export const MAX_ITEM_NOTES = 500;
-export type CartItemDraft = Pick<CartLine, 'quantity' | 'notes'>;
+export type CartItemDraft = Pick<CartLine, 'quantity' | 'notes' | 'unit_price_override'>;
 
-export function parseCartItemDraft(quantity: number | string, notes: string): CartItemDraft | null {
+export function parseCartItemDraft(quantity: number | string, notes: string, override?: number | string | null): CartItemDraft | null {
     if (typeof quantity === 'string' && !/^\d+$/.test(quantity.trim())) return null;
     const value = Number(quantity);
+    const price = override === undefined || override === null || override === '' ? null : Number(override);
+    if (price !== null && !validUnitPrice(price)) return null;
     return Number.isSafeInteger(value) && value >= 1 && value <= MAX_CART_QUANTITY && notes.length <= MAX_ITEM_NOTES
-        ? { quantity: value, notes: notes.trim() }
+        ? { quantity: value, notes: notes.trim(), ...(override !== undefined ? { unit_price_override: price } : {}) }
         : null;
 }
 
-export function cartItemSubtotal(quantity: number, dailyRate: number | null, days: number): number | null {
+export const validUnitPrice = (price: number | null): price is number => price !== null && Number.isSafeInteger(price) && price >= 1 && price <= 1e9;
+export const effectiveLineRate = (line: Pick<CartLine, 'daily_rate_override' | 'unit_price_override'>, rate: number | null) => line.unit_price_override ?? effectiveDailyRate(line, rate);
+export function cartItemSubtotal(quantity: number, dailyRate: number | null): number | null {
     if (dailyRate === null || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > MAX_CART_QUANTITY
-        || !Number.isSafeInteger(dailyRate) || dailyRate < 0 || !Number.isSafeInteger(days) || days < 1) return null;
-    const amount = quantity * dailyRate * days;
+        || !Number.isSafeInteger(dailyRate) || dailyRate < 0) return null;
+    const amount = quantity * dailyRate;
     return Number.isSafeInteger(amount) ? amount : null;
 }
 
@@ -41,8 +51,8 @@ export function cashQuote(amount: number, tendered: number | string | null) {
 }
 export const correctionPaidAmount = (oldTotal: number, oldPaid: number, newTotal: number) => oldPaid === oldTotal ? newTotal : Math.min(oldPaid, newTotal);
 export type RentalPayload = {
-    request_id: string; customer_ulid: string; pickup_date: string; due_date: string;
-    items: { product_ulid: string; quantity: number; notes: string | null; expected_unit_price: number }[];
+    request_id: string; customer_ulid: string; pricing_mode: 'unit'; transaction_rate: number | null; picked_up_by_name: string; institution_ulid: string | null; institution_group_ulid: string | null; pickup_date: string; due_date: string;
+    items: { product_ulid: string; quantity: number; notes: string | null; expected_unit_price: number; unit_price_override: number | null }[];
     discount: number; discount_reason: string | null; payment_method: string | null; notes: string | null;
     payment_mode?: PaymentMode; dp_amount?: number; cash_tendered?: number | null;
     expected_subtotal: number; expected_policy_revision: number;
@@ -50,7 +60,7 @@ export type RentalPayload = {
 export type RentalResult = PaymentState & {
     initial_cash_tendered: number | null; initial_cash_change: number | null;
     ulid: string; receipt_number: string; status: string; customer_snapshot: Customer; pickup_date: string; due_date: string; subtotal: number;
-    pricing_mode: 'fixed' | 'daily'; billable_days: number;
+    picked_up_by_name?: string | null; returned_by_name?: string | null; pricing_mode: 'fixed' | 'daily' | 'unit'; billable_days: number;
     discount: number; total_amount: number; payment_method_snapshot: PaymentMethod | null;
     late_fee_snapshot: LateFeePolicy | null;
     daily_rate: number | null;
